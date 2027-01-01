@@ -34,7 +34,12 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       return hasVerifiedEmail()
-        && request.auth.token.email.lower() == 'schoolreportc@gmail.com';
+        && request.auth.token.email.lower() in [
+          'schoolreportc@gmail.com',
+          'startechsolutions88@gmail.com',
+          'kingsbridgetuitioncenter@gmail.com',
+          'levaskamwajo@gmail.com'
+        ];
     }
 
     function isSchoolOwnerData(schoolData) {

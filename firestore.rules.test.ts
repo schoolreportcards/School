@@ -106,4 +106,12 @@ export const DIRTY_DOZEN_CASES = [
     payloadPatch: { createdAt: '2020-01-01T00:00:00Z' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Non-developer verified user cannot create a school',
+    auth: { uid: 'alpha-uid', email: 'bursar@alpha.edu', email_verified: true },
+    operation: 'create',
+    path: '/schools/new-school',
+    expected: 'PERMISSION_DENIED',
+  },
 ] as const;

@@ -322,6 +322,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
         open={modalState.open}
         mode={modalState.mode}
         school={modalState.school}
+        existingSchools={schools}
         onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
         onSaved={handleSavedSchool}
         onNotify={onNotify}

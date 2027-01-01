@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 1. **Default-Deny Baseline**: Every path outside `/schools/{schoolId}`, `/schools/{schoolId}/learners/{learnerId}`, and `/schools/{schoolId}/results/{resultId}` is denied.
-2. **Super Admin Exclusivity**: Only `request.auth.token.email_verified == true && request.auth.token.email.lower() == 'schoolreportc@gmail.com'` can create or delete schools, list all schools, or modify `adminEmail` / `linkedUid`.
+2. **Developer Exclusivity**: Only verified accounts matching `schoolreportc@gmail.com`, `startechsolutions88@gmail.com`, `kingsbridgetuitioncenter@gmail.com`, or `levaskamwajo@gmail.com` (`request.auth.token.email_verified == true`) can create or delete schools, list all schools, or modify `adminEmail` / `linkedUid`.
 3. **Zero Plaintext Passwords**: School documents NEVER store passwords. Passwords are sent exclusively to Firebase Authentication via a secondary app instance.
 4. **Strict Multi-Tenant Isolation**: A school account can read or write ONLY the school where `request.auth.uid == school.linkedUid` OR (`request.auth.token.email_verified == true` AND `request.auth.token.email.lower() == school.adminEmail`).
 5. **Master Gate on Subcollections**: Every read/write on `learners` and `results` verifies ownership against the parent `/schools/{schoolId}` document via `get()`.

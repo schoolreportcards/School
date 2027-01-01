@@ -1,4 +1,14 @@
-export const SUPER_ADMIN_EMAIL = 'schoolreportc@gmail.com';
+export const DEVELOPER_EMAILS = [
+  'schoolreportc@gmail.com',
+  'startechsolutions88@gmail.com',
+  'kingsbridgetuitioncenter@gmail.com',
+  'levaskamwajo@gmail.com',
+] as const;
+
+export function isDeveloperEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return (DEVELOPER_EMAILS as readonly string[]).includes(email.trim().toLowerCase());
+}
 
 export const ACADEMIC_TERMS = ['Term 1', 'Term 2', 'Term 3'] as const;
 export type AcademicTerm = (typeof ACADEMIC_TERMS)[number];

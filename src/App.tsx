@@ -8,8 +8,8 @@ import { SignInScreen } from './components/SignInScreen';
 import { SuperAdminView } from './components/SuperAdminView';
 import { ToastContainer } from './components/ToastContainer';
 import { useTheme } from './hooks/useTheme';
-import { readCache, writeCache } from './lib/cache';
-import { SUPER_ADMIN_EMAIL } from './lib/constants';
+import { clearUserCache, readCache, writeCache } from './lib/cache';
+import { isDeveloperEmail } from './lib/constants';
 import { auth, parseFriendlyError, testConnection } from './lib/firebase';
 import {
   fetchSchoolLearners,
@@ -23,8 +23,7 @@ function checkIsSuperAdmin(user: User | null): boolean {
   return Boolean(
     user &&
       user.emailVerified &&
-      user.email &&
-      user.email.toLowerCase() === SUPER_ADMIN_EMAIL,
+      isDeveloperEmail(user.email),
   );
 }
 
@@ -174,10 +173,18 @@ function SchoolReportCardApp() {
         try {
           const found = await findMySchool();
           if (!found) {
+            clearUserCache(nextUser.uid);
             setActiveSchool(null);
+            setLearners([]);
+            setResults([]);
             setNoLinkedSchool(true);
             setWorkspaceLoading(false);
             return;
+          }
+          if (cachedSchool && cachedSchool.id !== found.id) {
+            clearUserCache(nextUser.uid);
+            setLearners([]);
+            setResults([]);
           }
           setActiveSchool(found);
           writeCache(nextUser.uid, 'my-school', found);
@@ -193,8 +200,12 @@ function SchoolReportCardApp() {
   }, [loadAdminSchools, loadSchoolWorkspaceData]);
 
   const handleSignOut = async () => {
+    const uidToClear = user?.uid;
     try {
       await signOut(auth);
+      if (uidToClear) {
+        clearUserCache(uidToClear);
+      }
       setActiveSchool(null);
       setLearners([]);
       setResults([]);

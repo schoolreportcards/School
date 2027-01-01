@@ -18,6 +18,7 @@ interface SchoolFormModalProps {
   open: boolean;
   mode: SchoolModalMode;
   school: School | null;
+  existingSchools: School[];
   onClose: () => void;
   onSaved: (school: School, isNew: boolean) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -27,6 +28,7 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
   open,
   mode,
   school,
+  existingSchools,
   onClose,
   onSaved,
   onNotify,
@@ -131,6 +133,13 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
     }
     if (!isValidEmail(cleanEmail)) {
       setErrorMsg('Enter a valid school login email.');
+      return;
+    }
+    const duplicate = existingSchools.find(
+      (s) => s.adminEmail.toLowerCase() === cleanEmail && s.id !== school?.id,
+    );
+    if (duplicate) {
+      setErrorMsg(`This login email is already assigned to "${duplicate.name}". Each school must use a unique email.`);
       return;
     }
     if (password && password.length < 8) {
