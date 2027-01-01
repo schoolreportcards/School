@@ -110,7 +110,7 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/icon.svg" alt="School Report Card" className="w-7 h-7 rounded-md shrink-0" />
+            <img src="./icon.svg" alt="School Report Card" className="w-7 h-7 rounded-md shrink-0" />
             <span className="font-display text-lg font-semibold text-[var(--ink)] whitespace-nowrap truncate">
               School Report Card
             </span>

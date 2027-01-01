@@ -315,7 +315,7 @@ function SchoolReportCardApp() {
       <div className="min-h-dvh flex flex-col bg-[var(--canvas)] text-[var(--ink)]">
         <header className="flex items-center justify-between px-5 sm:px-8 h-16 border-b border-[var(--border)] bg-[var(--surface)]">
           <div className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="School Report Card" className="w-7 h-7 rounded-md" />
+            <img src="./icon.svg" alt="School Report Card" className="w-7 h-7 rounded-md" />
             <span className="font-display text-lg font-semibold">School Report Card</span>
           </div>
           <button

@@ -257,7 +257,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                 <span className="hidden sm:inline">Schools</span>
               </button>
             ) : (
-              <img src="/icon.svg" alt="School Report Card" className="w-7 h-7 rounded-md shrink-0" />
+              <img src="./icon.svg" alt="School Report Card" className="w-7 h-7 rounded-md shrink-0" />
             )}
             <span className="font-display text-base sm:text-lg font-semibold text-[var(--ink)] whitespace-nowrap truncate">
               {school.name}
