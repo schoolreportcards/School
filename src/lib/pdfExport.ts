@@ -1,0 +1,393 @@
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { calculatePercentage, formatOrdinal } from './constants';
+import type { RankedLearner, School } from './types';
+
+function safeFileName(value: string): string {
+  return value
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60) || 'report';
+}
+
+function drawReportCardPage(
+  doc: jsPDF,
+  school: School,
+  entry: RankedLearner,
+  termLabel: string,
+  rankedCount: number,
+  isFirstPage: boolean,
+) {
+  if (!isFirstPage) {
+    doc.addPage('a4', 'portrait');
+  }
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 16;
+  const contentWidth = pageWidth - marginX * 2;
+  const accent: [number, number, number] = [27, 67, 50];
+  const ink: [number, number, number] = [17, 24, 39];
+  const muted: [number, number, number] = [71, 85, 105];
+  const rule: [number, number, number] = [203, 213, 225];
+
+  // Outer fine academic border
+  doc.setDrawColor(...rule);
+  doc.setLineWidth(0.35);
+  doc.rect(10, 10, pageWidth - 20, pageHeight - 20);
+
+  // Header accent bar
+  doc.setFillColor(...accent);
+  doc.rect(10, 10, pageWidth - 20, 4, 'F');
+
+  let y = 26;
+
+  // School Name
+  doc.setFont('times', 'bold');
+  doc.setFontSize(20);
+  doc.setTextColor(...ink);
+  doc.text(school.name.toUpperCase(), pageWidth / 2, y, { align: 'center', maxWidth: contentWidth });
+  y += 6.5;
+
+  // School Motto
+  if (school.motto) {
+    doc.setFont('times', 'italic');
+    doc.setFontSize(10.5);
+    doc.setTextColor(...muted);
+    doc.text(`"${school.motto}"`, pageWidth / 2, y, { align: 'center', maxWidth: contentWidth });
+    y += 5.5;
+  }
+
+  // Contact line (location & phone)
+  const contactParts = [school.location, school.phone ? `Tel: ${school.phone}` : ''].filter(Boolean);
+  if (contactParts.length > 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(...muted);
+    doc.text(contactParts.join('  •  '), pageWidth / 2, y, { align: 'center', maxWidth: contentWidth });
+    y += 6;
+  }
+
+  // Divider rule
+  doc.setDrawColor(...accent);
+  doc.setLineWidth(0.7);
+  doc.line(marginX, y, pageWidth - marginX, y);
+  y += 7;
+
+  // Document Title
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(...accent);
+  doc.text(`LEARNER ACADEMIC REPORT CARD  —  ${termLabel.toUpperCase()}`, pageWidth / 2, y, { align: 'center' });
+  y += 8;
+
+  // Learner Summary Strip (clean shaded band)
+  doc.setFillColor(244, 246, 248);
+  doc.setDrawColor(...rule);
+  doc.setLineWidth(0.3);
+  doc.rect(marginX, y, contentWidth, 24, 'FD');
+
+  const positionText =
+    entry.rank !== null && rankedCount > 0
+      ? `${formatOrdinal(entry.rank)} of ${rankedCount}${entry.isTied ? ' (Tied)' : ''}`
+      : 'Not Ranked';
+  const avgText = entry.averagePercent !== null ? `${entry.averagePercent.toFixed(1)}%` : '—';
+
+  // Left column
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...muted);
+  doc.text('LEARNER NAME', marginX + 4, y + 6);
+  doc.text('GRADE / CLASS', marginX + 4, y + 16);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(...ink);
+  doc.text(entry.learner.name, marginX + 34, y + 6, { maxWidth: 68 });
+  doc.text(entry.learner.grade, marginX + 34, y + 16, { maxWidth: 68 });
+
+  // Right column
+  const colRightLabel = marginX + contentWidth * 0.56;
+  const colRightVal = marginX + contentWidth * 0.77;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...muted);
+  doc.text('CLASS POSITION', colRightLabel, y + 6);
+  doc.text('AVERAGE / GRADE', colRightLabel, y + 16);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(...ink);
+  doc.text(positionText, colRightVal, y + 6);
+  doc.text(`${avgText} (${entry.gradeLabel})`, colRightVal, y + 16);
+
+  y += 30;
+
+  // Subject Results Table
+  const tableRows = entry.results.map((r) => {
+    const pct = calculatePercentage(r.score, r.maxScore);
+    return [
+      r.subject,
+      r.title,
+      `${r.score} / ${r.maxScore}`,
+      `${pct.toFixed(1)}%`,
+      r.gradeLabel,
+      r.feedback || '—',
+    ];
+  });
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    head: [['Subject', 'Assessment Title', 'Score', '%', 'Grade', 'Teacher Feedback']],
+    body:
+      tableRows.length > 0
+        ? tableRows
+        : [['No results recorded for the selected filters.', '', '', '', '', '']],
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8.5,
+      textColor: ink,
+      lineColor: rule,
+      lineWidth: 0.25,
+      cellPadding: 3,
+      valign: 'middle',
+    },
+    headStyles: {
+      fillColor: accent,
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8,
+    },
+    columnStyles: {
+      0: { cellWidth: 34, fontStyle: 'bold' },
+      1: { cellWidth: 42 },
+      2: { cellWidth: 22, halign: 'right' },
+      3: { cellWidth: 16, halign: 'right' },
+      4: { cellWidth: 18, halign: 'center' },
+      5: { cellWidth: 'auto' },
+    },
+    didParseCell(data) {
+      if (tableRows.length === 0 && data.section === 'body' && data.column.index === 0) {
+        data.cell.colSpan = 6;
+        data.cell.styles.halign = 'center';
+        data.cell.styles.textColor = muted;
+        data.cell.styles.fontStyle = 'italic';
+      }
+    },
+  });
+
+  const finalTableY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 30;
+  let afterY = finalTableY + 8;
+
+  // Overall Totals row summary
+  if (entry.results.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...ink);
+    doc.text(
+      `Total Assessments: ${entry.results.length}   |   Aggregate Marks: ${entry.totalScore} / ${entry.totalMaxScore}   |   Overall Average: ${avgText}   |   Standing: ${entry.gradeLabel}`,
+      marginX,
+      afterY,
+    );
+    afterY += 10;
+  }
+
+  // General Comment Box (ensure it stays above signature lines)
+  const sigAreaTop = pageHeight - 48;
+  const commentBoxHeight = Math.max(24, Math.min(44, sigAreaTop - afterY - 10));
+  if (afterY + 24 <= sigAreaTop) {
+    doc.setDrawColor(...rule);
+    doc.setFillColor(250, 251, 252);
+    doc.rect(marginX, afterY, contentWidth, commentBoxHeight, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...accent);
+    doc.text('GENERAL COMMENT', marginX + 4, afterY + 6);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...ink);
+    const commentText = entry.learner.notes.trim() || 'No general comment recorded.';
+    const wrapped = doc.splitTextToSize(commentText, contentWidth - 8);
+    doc.text(wrapped.slice(0, 6), marginX + 4, afterY + 12.5);
+  }
+
+  // Signature Lines (strictly Head Teacher bottom-left, Class Tutor / Examiner bottom-right; NO Parent/Guardian field)
+  const lineY = pageHeight - 28;
+  const lineWidth = 66;
+
+  // Bottom-Left: Head Teacher
+  doc.setDrawColor(...ink);
+  doc.setLineWidth(0.35);
+  doc.line(marginX, lineY, marginX + lineWidth, lineY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(...ink);
+  doc.text('Head Teacher', marginX, lineY + 5);
+  if (school.headTeacher) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...muted);
+    doc.text(school.headTeacher, marginX, lineY + 9.5);
+  }
+
+  // Bottom-Right: Class Tutor / Examiner
+  const rightLineStart = pageWidth - marginX - lineWidth;
+  doc.setDrawColor(...ink);
+  doc.line(rightLineStart, lineY, pageWidth - marginX, lineY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(...ink);
+  doc.text('Class Tutor / Examiner', rightLineStart, lineY + 5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...muted);
+  doc.text(`Issued: ${new Date().toLocaleDateString()}`, rightLineStart, lineY + 9.5);
+}
+
+export function exportLearnerReportCardPdf(
+  school: School,
+  entry: RankedLearner,
+  termLabel: string,
+  rankedCount: number,
+): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  drawReportCardPage(doc, school, entry, termLabel, rankedCount, true);
+  const fileName = `${safeFileName(school.name)}_${safeFileName(entry.learner.name)}_${safeFileName(termLabel)}.pdf`;
+  doc.save(fileName);
+}
+
+export function exportAllReportCardsPdf(
+  school: School,
+  entries: RankedLearner[],
+  termLabel: string,
+  gradeLabel: string,
+): void {
+  if (entries.length === 0) return;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const rankedCount = entries.filter((e) => e.rank !== null).length;
+  entries.forEach((entry, idx) => {
+    drawReportCardPage(doc, school, entry, termLabel, rankedCount, idx === 0);
+  });
+  const fileName = `${safeFileName(school.name)}_${safeFileName(gradeLabel)}_${safeFileName(termLabel)}_Report_Cards.pdf`;
+  doc.save(fileName);
+}
+
+export function exportClassRankingPdf(
+  school: School,
+  entries: RankedLearner[],
+  termLabel: string,
+  gradeLabel: string,
+  subjectLabel: string,
+): void {
+  if (entries.length === 0) return;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 14;
+  const accent: [number, number, number] = [27, 67, 50];
+  const ink: [number, number, number] = [17, 24, 39];
+  const muted: [number, number, number] = [71, 85, 105];
+
+  doc.setFillColor(...accent);
+  doc.rect(0, 0, pageWidth, 4, 'F');
+
+  doc.setFont('times', 'bold');
+  doc.setFontSize(17);
+  doc.setTextColor(...ink);
+  doc.text(school.name.toUpperCase(), marginX, 16);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(...muted);
+  const contact = [school.location, school.phone ? `Tel: ${school.phone}` : ''].filter(Boolean).join('  •  ');
+  if (contact) doc.text(contact, marginX, 21.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(...accent);
+  doc.text(
+    `CLASS RANKING SUMMARY  —  ${gradeLabel}  •  ${termLabel}${subjectLabel !== 'All Subjects' ? `  •  ${subjectLabel}` : ''}`,
+    marginX,
+    29,
+  );
+
+  const rankedOnly = entries.filter((e) => e.rank !== null);
+  const classAvg =
+    rankedOnly.length > 0
+      ? (rankedOnly.reduce((sum, e) => sum + (e.averagePercent ?? 0), 0) / rankedOnly.length).toFixed(1)
+      : '—';
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...muted);
+  doc.text(
+    `Learners Listed: ${entries.length}  |  Ranked: ${rankedOnly.length}  |  Class Average: ${classAvg === '—' ? '—' : `${classAvg}%`}  |  Generated: ${new Date().toLocaleDateString()}`,
+    marginX,
+    34.5,
+  );
+
+  const rows = entries.map((e) => [
+    e.rank !== null ? `${e.rank}${e.isTied ? '=' : ''}` : '—',
+    e.learner.name,
+    e.learner.grade,
+    String(e.results.length),
+    e.results.length > 0 ? `${e.totalScore} / ${e.totalMaxScore}` : '—',
+    e.averagePercent !== null ? `${e.averagePercent.toFixed(1)}%` : '—',
+    e.gradeLabel,
+    e.learner.notes ? e.learner.notes.slice(0, 90) : '—',
+  ]);
+
+  autoTable(doc, {
+    startY: 39,
+    margin: { left: marginX, right: marginX, bottom: 26 },
+    head: [['Rank', 'Learner Name', 'Grade / Class', 'Items', 'Aggregate', 'Average %', 'Grade', 'General Comment']],
+    body: rows,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8.5,
+      textColor: ink,
+      lineColor: [203, 213, 225],
+      lineWidth: 0.25,
+      cellPadding: 2.8,
+    },
+    headStyles: {
+      fillColor: accent,
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8,
+    },
+    columnStyles: {
+      0: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
+      1: { cellWidth: 56, fontStyle: 'bold' },
+      2: { cellWidth: 30 },
+      3: { cellWidth: 16, halign: 'right' },
+      4: { cellWidth: 28, halign: 'right' },
+      5: { cellWidth: 24, halign: 'right', fontStyle: 'bold' },
+      6: { cellWidth: 22, halign: 'center' },
+      7: { cellWidth: 'auto' },
+    },
+  });
+
+  // Footer signature lines on final page
+  const lineY = pageHeight - 16;
+  doc.setDrawColor(...ink);
+  doc.setLineWidth(0.35);
+  doc.line(marginX, lineY, marginX + 60, lineY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...ink);
+  doc.text(`Head Teacher${school.headTeacher ? `: ${school.headTeacher}` : ''}`, marginX, lineY + 4.5);
+
+  const rightStart = pageWidth - marginX - 60;
+  doc.line(rightStart, lineY, pageWidth - marginX, lineY);
+  doc.text('Class Tutor / Examiner', rightStart, lineY + 4.5);
+
+  const fileName = `${safeFileName(school.name)}_${safeFileName(gradeLabel)}_${safeFileName(termLabel)}_Ranking.pdf`;
+  doc.save(fileName);
+}

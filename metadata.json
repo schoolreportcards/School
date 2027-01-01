@@ -1,0 +1,6 @@
+{
+  "name": "School Report Card",
+  "description": "Independent school report cards, batch mark entry, and class rankings portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

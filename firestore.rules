@@ -1,0 +1,243 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitive Helpers ----------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isSuperAdmin() {
+      return hasVerifiedEmail()
+        && request.auth.token.email.lower() == 'schoolreportc@gmail.com';
+    }
+
+    function isSchoolOwnerData(schoolData) {
+      return isSignedIn() && (
+        (request.auth.uid is string && request.auth.uid.size() > 0 && schoolData.linkedUid == request.auth.uid)
+        || (hasVerifiedEmail() && schoolData.adminEmail == request.auth.token.email.lower())
+      );
+    }
+
+    function isSchoolMember(schoolId) {
+      return isSignedIn() && (
+        isSuperAdmin()
+        || (
+          exists(/databases/$(database)/documents/schools/$(schoolId))
+          && isSchoolOwnerData(get(/databases/$(database)/documents/schools/$(schoolId)).data)
+        )
+      );
+    }
+
+    // ---------- Validation Blueprints (Synced with firebase-blueprint.json) ----------
+
+    function isValidSchoolEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 120
+        && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && email == email.lower();
+    }
+
+    function isValidLinkedUid(uid) {
+      return uid is string
+        && uid.size() <= 128
+        && (uid == '' || uid.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function isValidSchool(data) {
+      return data.keys().hasAll([
+          'name', 'location', 'phone', 'motto', 'headTeacher',
+          'adminEmail', 'linkedUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'location', 'phone', 'motto', 'headTeacher',
+          'adminEmail', 'linkedUid', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.location is string && data.location.size() <= 160
+        && data.phone is string && data.phone.size() <= 40
+        && data.motto is string && data.motto.size() <= 160
+        && data.headTeacher is string && data.headTeacher.size() <= 100
+        && isValidSchoolEmail(data.adminEmail)
+        && isValidLinkedUid(data.linkedUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLearner(data, schoolId) {
+      return data.keys().hasAll(['schoolId', 'name', 'grade', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['schoolId', 'name', 'grade', 'notes', 'createdAt', 'updatedAt'])
+        && data.schoolId is string && data.schoolId == schoolId && isValidId(data.schoolId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 60
+        && data.notes is string && data.notes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTerm(term) {
+      return term is string && (term == 'Term 1' || term == 'Term 2' || term == 'Term 3');
+    }
+
+    function isValidResult(data, schoolId) {
+      return data.keys().hasAll([
+          'schoolId', 'learnerId', 'term', 'subject', 'title',
+          'score', 'maxScore', 'gradeLabel', 'feedback', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'schoolId', 'learnerId', 'term', 'subject', 'title',
+          'score', 'maxScore', 'gradeLabel', 'feedback', 'createdAt', 'updatedAt'
+        ])
+        && data.schoolId is string && data.schoolId == schoolId && isValidId(data.schoolId)
+        && data.learnerId is string && isValidId(data.learnerId)
+        && isValidTerm(data.term)
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.score is number && data.score >= 0 && data.score <= 10000
+        && data.maxScore is number && data.maxScore > 0 && data.maxScore <= 10000
+        && data.score <= data.maxScore
+        && data.gradeLabel is string && data.gradeLabel.size() >= 1 && data.gradeLabel.size() <= 24
+        && data.feedback is string && data.feedback.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- /schools/{schoolId} ----------
+
+    match /schools/{schoolId} {
+      allow get: if isSignedIn()
+        && isValidId(schoolId)
+        && (isSuperAdmin() || isSchoolOwnerData(existing()));
+
+      allow list: if isSignedIn()
+        && (isSuperAdmin() || isSchoolOwnerData(existing()));
+
+      allow create: if isSignedIn()
+        && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isSuperAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(schoolId)
+        && isValidSchool(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'location', 'phone', 'motto', 'headTeacher', 'adminEmail', 'linkedUid', 'updatedAt'
+          ]))
+          || (isSchoolOwnerData(existing()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'location', 'phone', 'motto', 'headTeacher', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(schoolId)
+        && isSuperAdmin();
+
+      // ---------- /schools/{schoolId}/learners/{learnerId} ----------
+
+      match /learners/{learnerId} {
+        allow get: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(learnerId)
+          && isSchoolMember(schoolId);
+
+        allow list: if isSignedIn()
+          && isSchoolMember(schoolId);
+
+        allow create: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(learnerId)
+          && isValidLearner(incoming(), schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isSchoolMember(schoolId);
+
+        allow update: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(learnerId)
+          && isValidLearner(incoming(), schoolId)
+          && incoming().schoolId == existing().schoolId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'grade', 'notes', 'updatedAt'
+          ])
+          && isSchoolMember(schoolId);
+
+        allow delete: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(learnerId)
+          && isSchoolMember(schoolId);
+      }
+
+      // ---------- /schools/{schoolId}/results/{resultId} ----------
+
+      match /results/{resultId} {
+        allow get: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(resultId)
+          && isSchoolMember(schoolId);
+
+        allow list: if isSignedIn()
+          && isSchoolMember(schoolId);
+
+        allow create: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(resultId)
+          && isValidResult(incoming(), schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isSchoolMember(schoolId)
+          && exists(/databases/$(database)/documents/schools/$(schoolId)/learners/$(incoming().learnerId));
+
+        allow update: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(resultId)
+          && isValidResult(incoming(), schoolId)
+          && incoming().schoolId == existing().schoolId
+          && incoming().learnerId == existing().learnerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'term', 'subject', 'title', 'score', 'maxScore', 'gradeLabel', 'feedback', 'updatedAt'
+          ])
+          && isSchoolMember(schoolId);
+
+        allow delete: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(resultId)
+          && isSchoolMember(schoolId);
+      }
+    }
+  }
+}

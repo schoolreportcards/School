@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "School": {
+      "title": "School",
+      "description": "An independent school tenant managing its own learners, assessment results, and report cards.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Official display name of the school."
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "City, town, or street address printed on report cards."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Contact phone number printed on report cards."
+        },
+        "motto": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "School motto displayed beneath the school heading."
+        },
+        "headTeacher": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Name of the Head Teacher for the bottom-left signature line."
+        },
+        "adminEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Lowercase login email assigned to the school account."
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^$|^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication UID linked to this school account, or empty string if unlinked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the school was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the school was last updated."
+        }
+      },
+      "required": [
+        "name",
+        "location",
+        "phone",
+        "motto",
+        "headTeacher",
+        "adminEmail",
+        "linkedUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Learner": {
+      "title": "Learner",
+      "description": "A student enrolled in a specific grade or class within a school.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent school document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the learner."
+        },
+        "grade": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Grade or class label (e.g., Grade 9, Form 4, GCE Candidate, or custom)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "General Comment displayed on the learner's report card."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the learner record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the learner record was last updated."
+        }
+      },
+      "required": [
+        "schoolId",
+        "name",
+        "grade",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssessmentResult": {
+      "title": "AssessmentResult",
+      "description": "A single subject assessment mark recorded for a learner in a given term.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent school document ID."
+        },
+        "learnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent learner document ID within the same school."
+        },
+        "term": {
+          "type": "string",
+          "enum": ["Term 1", "Term 2", "Term 3"],
+          "description": "Academic term label."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Subject name (standard or custom)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Assessment title, prefixed with '<Term> - ' when saved."
+        },
+        "score": {
+          "type": "number",
+          "description": "Numeric score achieved (0 to maxScore, max 10000)."
+        },
+        "maxScore": {
+          "type": "number",
+          "description": "Maximum possible numeric score (> 0, max 10000)."
+        },
+        "gradeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Grade classification label (e.g., Dist 1, Merit 3, Credit 5, Pass 7, Fail 9)."
+        },
+        "feedback": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Subject teacher feedback note for this assessment."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the result was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the result was last updated."
+        }
+      },
+      "required": [
+        "schoolId",
+        "learnerId",
+        "term",
+        "subject",
+        "title",
+        "score",
+        "maxScore",
+        "gradeLabel",
+        "feedback",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/School" },
+      "description": "Independent school records isolated by linkedUid or verified adminEmail, managed by Super Admin."
+    },
+    "/schools/{schoolId}/learners/{learnerId}": {
+      "schema": { "$ref": "#/entities/Learner" },
+      "description": "Learners belonging to a specific school."
+    },
+    "/schools/{schoolId}/results/{resultId}": {
+      "schema": { "$ref": "#/entities/AssessmentResult" },
+      "description": "Assessment results belonging to learners inside a specific school."
+    }
+  }
+}

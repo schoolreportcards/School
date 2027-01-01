@@ -1,0 +1,220 @@
+export const SUPER_ADMIN_EMAIL = 'schoolreportc@gmail.com';
+
+export const ACADEMIC_TERMS = ['Term 1', 'Term 2', 'Term 3'] as const;
+export type AcademicTerm = (typeof ACADEMIC_TERMS)[number];
+export type TermFilter = AcademicTerm | 'All Terms';
+
+export const STANDARD_GRADES = [
+  'Grade 6',
+  'Grade 7',
+  'Grade 8',
+  'Grade 9',
+  'Grade 10',
+  'Grade 11',
+  'Grade 12',
+  'Form 1',
+  'Form 2',
+  'Form 3',
+  'Form 4',
+  'Form 5',
+  'Form 6',
+  'GCE Candidate',
+] as const;
+
+export const STANDARD_SUBJECTS = [
+  'Mathematics',
+  'English Language',
+  'Biology',
+  'Chemistry',
+  'Physics',
+  'Integrated Science',
+  'Science',
+  'Additional Mathematics',
+  'Civic Education',
+  'Geography',
+  'History',
+  'Religious Education',
+  'Commerce',
+  'Principles of Accounts',
+  'Business Studies',
+  'Computer Studies',
+  'Agricultural Science',
+  'Social Studies',
+  'Zambian Languages',
+  'French',
+  'Literature in English',
+  'Art and Design',
+  'Design and Technology',
+  'Home Economics',
+  'Food and Nutrition',
+  'Physical Education',
+  'Musical Arts',
+] as const;
+
+export const CUSTOM_SUBJECT_OPTION = '__custom_subject__';
+
+/** Exact limits and patterns synced with firebase-blueprint.json & firestore.rules */
+export const LIMITS = {
+  ID_MAX: 128,
+  ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
+  SCHOOL_NAME_MAX: 120,
+  LOCATION_MAX: 160,
+  PHONE_MAX: 40,
+  MOTTO_MAX: 160,
+  HEAD_TEACHER_MAX: 100,
+  EMAIL_MIN: 5,
+  EMAIL_MAX: 120,
+  EMAIL_PATTERN: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
+  LEARNER_NAME_MAX: 120,
+  GRADE_MAX: 60,
+  NOTES_MAX: 1000,
+  SUBJECT_MAX: 80,
+  TITLE_MAX: 140,
+  GRADE_LABEL_MAX: 24,
+  FEEDBACK_MAX: 500,
+  MAX_SCORE_LIMIT: 10000,
+  SCHOOLS_QUERY_LIMIT: 150,
+  LEARNERS_QUERY_LIMIT: 500,
+  RESULTS_QUERY_LIMIT: 2500,
+} as const;
+
+export function sanitizeText(value: string, maxLen: number): string {
+  return value.trim().replace(/\s+/g, ' ').slice(0, maxLen);
+}
+
+export function sanitizeMultiline(value: string, maxLen: number): string {
+  return value.replace(/\r\n/g, '\n').trim().slice(0, maxLen);
+}
+
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase().slice(0, LIMITS.EMAIL_MAX);
+}
+
+export function isValidEmail(email: string): boolean {
+  const normalized = normalizeEmail(email);
+  return (
+    normalized.length >= LIMITS.EMAIL_MIN &&
+    normalized.length <= LIMITS.EMAIL_MAX &&
+    LIMITS.EMAIL_PATTERN.test(normalized)
+  );
+}
+
+export function ensureTermPrefix(title: string, term: AcademicTerm): string {
+  const cleaned = sanitizeText(title, LIMITS.TITLE_MAX);
+  if (!cleaned) return '';
+  const prefix = `${term} - `;
+  const lower = cleaned.toLowerCase();
+  if (lower.startsWith(`${term.toLowerCase()} - `) || lower.startsWith(`${term.toLowerCase()} -`) || lower.startsWith(`${term.toLowerCase()}: `)) {
+    return cleaned.slice(0, LIMITS.TITLE_MAX);
+  }
+  return `${prefix}${cleaned}`.slice(0, LIMITS.TITLE_MAX);
+}
+
+export function calculatePercentage(score: number, maxScore: number): number {
+  if (!Number.isFinite(score) || !Number.isFinite(maxScore) || maxScore <= 0) return 0;
+  return Math.round(((score / maxScore) * 100) * 10) / 10;
+}
+
+/** ECZ-aligned default grading label for percentage score */
+export function computeGradeLabel(percent: number): string {
+  if (percent >= 75) return 'Dist 1';
+  if (percent >= 70) return 'Dist 2';
+  if (percent >= 65) return 'Merit 3';
+  if (percent >= 60) return 'Merit 4';
+  if (percent >= 55) return 'Credit 5';
+  if (percent >= 50) return 'Credit 6';
+  if (percent >= 45) return 'Pass 7';
+  if (percent >= 40) return 'Pass 8';
+  return 'Fail 9';
+}
+
+export function gradeRankOrder(grade: string): [number, number, string] {
+  const trimmed = grade.trim();
+  const gradeMatch = /^grade\s*(\d+)/i.exec(trimmed);
+  if (gradeMatch) return [0, parseInt(gradeMatch[1], 10), trimmed.toLowerCase()];
+  const formMatch = /^form\s*(\d+)/i.exec(trimmed);
+  if (formMatch) return [1, parseInt(formMatch[1], 10), trimmed.toLowerCase()];
+  if (/^gce/i.test(trimmed)) return [2, 0, trimmed.toLowerCase()];
+  return [3, 0, trimmed.toLowerCase()];
+}
+
+export function compareGradesNaturally(a: string, b: string): number {
+  const [ga, na, sa] = gradeRankOrder(a);
+  const [gb, nb, sb] = gradeRankOrder(b);
+  if (ga !== gb) return ga - gb;
+  if (na !== nb) return na - nb;
+  return sa.localeCompare(sb, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+export function generateStrongPassword(length = 12): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%&*';
+  const all = upper + lower + digits + symbols;
+
+  const getRandomInt = (max: number) => {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return arr[0] % max;
+  };
+
+  const chars = [
+    upper[getRandomInt(upper.length)],
+    lower[getRandomInt(lower.length)],
+    digits[getRandomInt(digits.length)],
+    symbols[getRandomInt(symbols.length)],
+  ];
+  for (let i = chars.length; i < length; i++) {
+    chars.push(all[getRandomInt(all.length)]);
+  }
+  // Fisher-Yates shuffle
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = getRandomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+export function parseBulkLearnerNames(raw: string): string[] {
+  const pieces = raw
+    .split(/[\n,;]+/)
+    .map((line) => line.replace(/^\s*(?:\d+[\.\)\-:]|\-|\*)\s*/, ''))
+    .map((name) => sanitizeText(name, LIMITS.LEARNER_NAME_MAX))
+    .filter((name) => name.length > 0);
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const name of pieces) {
+    const key = name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(name);
+    }
+  }
+  return unique;
+}
+
+export function buildSchoolLink(schoolName: string): string {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  const params = new URLSearchParams();
+  if (schoolName.trim()) {
+    params.set('name', schoolName.trim());
+  }
+  return params.toString() ? `${base}?${params.toString()}` : base;
+}
+
+export function formatOrdinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
