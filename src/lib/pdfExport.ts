@@ -1,7 +1,8 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { calculatePercentage, formatOrdinal } from './constants';
-import type { RankedLearner, School } from './types';
+import { computeTermProgression } from './ranking';
+import type { AssessmentResult, RankedLearner, School } from './types';
 
 function safeFileName(value: string): string {
   return value
@@ -18,6 +19,7 @@ function drawReportCardPage(
   termLabel: string,
   rankedCount: number,
   isFirstPage: boolean,
+  allResults?: AssessmentResult[],
 ) {
   if (!isFirstPage) {
     doc.addPage('a4', 'portrait');
@@ -41,7 +43,21 @@ function drawReportCardPage(
   doc.setFillColor(...accent);
   doc.rect(10, 10, pageWidth - 20, 4, 'F');
 
-  let y = 26;
+  let y = 22;
+
+  // Optional School Crest / Logo
+  if (school.logoDataUrl && (school.logoDataUrl.startsWith('data:image/png;base64,') || school.logoDataUrl.startsWith('data:image/jpeg;base64,'))) {
+    try {
+      const format = school.logoDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      const logoSize = 18;
+      doc.addImage(school.logoDataUrl, format, (pageWidth - logoSize) / 2, y - 4, logoSize, logoSize);
+      y += 20;
+    } catch {
+      y = 26;
+    }
+  } else {
+    y = 26;
+  }
 
   // School Name
   doc.setFont('times', 'bold');
@@ -76,17 +92,27 @@ function drawReportCardPage(
   y += 7;
 
   // Document Title
+  const fullTermHeading = school.academicYear ? `${termLabel}  •  ${school.academicYear}` : termLabel;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...accent);
-  doc.text(`LEARNER ACADEMIC REPORT CARD  —  ${termLabel.toUpperCase()}`, pageWidth / 2, y, { align: 'center' });
+  doc.text(`LEARNER ACADEMIC REPORT CARD  —  ${fullTermHeading.toUpperCase()}`, pageWidth / 2, y, { align: 'center' });
   y += 8;
 
   // Learner Summary Strip (clean shaded band)
+  const hasAttendance =
+    entry.learner.daysPresent !== null &&
+    entry.learner.daysPresent !== undefined &&
+    entry.learner.totalDays !== null &&
+    entry.learner.totalDays !== undefined &&
+    entry.learner.totalDays > 0;
+  const hasConduct = Boolean(entry.learner.conduct?.trim());
+  const bandHeight = hasAttendance || hasConduct ? 31 : 24;
+
   doc.setFillColor(244, 246, 248);
   doc.setDrawColor(...rule);
   doc.setLineWidth(0.3);
-  doc.rect(marginX, y, contentWidth, 24, 'FD');
+  doc.rect(marginX, y, contentWidth, bandHeight, 'FD');
 
   const positionText =
     entry.rank !== null && rankedCount > 0
@@ -99,13 +125,13 @@ function drawReportCardPage(
   doc.setFontSize(8);
   doc.setTextColor(...muted);
   doc.text('LEARNER NAME', marginX + 4, y + 6);
-  doc.text('GRADE / CLASS', marginX + 4, y + 16);
+  doc.text('GRADE / CLASS', marginX + 4, y + 15);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(...ink);
   doc.text(entry.learner.name, marginX + 34, y + 6, { maxWidth: 68 });
-  doc.text(entry.learner.grade, marginX + 34, y + 16, { maxWidth: 68 });
+  doc.text(entry.learner.grade, marginX + 34, y + 15, { maxWidth: 68 });
 
   // Right column
   const colRightLabel = marginX + contentWidth * 0.56;
@@ -114,15 +140,43 @@ function drawReportCardPage(
   doc.setFontSize(8);
   doc.setTextColor(...muted);
   doc.text('CLASS POSITION', colRightLabel, y + 6);
-  doc.text('AVERAGE / GRADE', colRightLabel, y + 16);
+  doc.text('AVERAGE / GRADE', colRightLabel, y + 15);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(...ink);
   doc.text(positionText, colRightVal, y + 6);
-  doc.text(`${avgText} (${entry.gradeLabel})`, colRightVal, y + 16);
+  doc.text(`${avgText} (${entry.gradeLabel})`, colRightVal, y + 15);
 
-  y += 30;
+  if (hasAttendance || hasConduct) {
+    doc.setDrawColor(...rule);
+    doc.setLineWidth(0.2);
+    doc.line(marginX + 4, y + 20, pageWidth - marginX - 4, y + 20);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...muted);
+    doc.text('ATTENDANCE', marginX + 4, y + 26.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...ink);
+    doc.text(
+      hasAttendance ? `${entry.learner.daysPresent} / ${entry.learner.totalDays} days` : '—',
+      marginX + 34,
+      y + 26.5,
+    );
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...muted);
+    doc.text('CONDUCT', colRightLabel, y + 26.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...ink);
+    doc.text(hasConduct ? (entry.learner.conduct ?? '—') : '—', colRightVal, y + 26.5);
+  }
+
+  y += bandHeight + 6;
 
   // Subject Results Table
   const tableRows = entry.results.map((r) => {
@@ -195,10 +249,28 @@ function drawReportCardPage(
     afterY += 10;
   }
 
+  // Optional Term-over-Term progression summary line
+  const sigAreaTop = pageHeight - 50;
+  if (allResults && allResults.length > 0) {
+    const progression = computeTermProgression(entry.learner.id, allResults);
+    const populated = progression.filter((t) => t.averagePercent !== null);
+    if (populated.length >= 2 && afterY + 8 <= sigAreaTop) {
+      const summary = progression
+        .map((t) => `${t.term}: ${t.averagePercent !== null ? `${t.averagePercent.toFixed(1)}%` : '—'}`)
+        .join('    |    ');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...muted);
+      doc.text(`TERM PROGRESS:   ${summary}`, marginX, afterY);
+      afterY += 8;
+    }
+  }
+
   // General Comment Box (ensure it stays above signature lines)
-  const sigAreaTop = pageHeight - 48;
-  const commentBoxHeight = Math.max(24, Math.min(44, sigAreaTop - afterY - 10));
-  if (afterY + 24 <= sigAreaTop) {
+  const hasTermDates = Boolean(school.closingDate?.trim() || school.nextTermDate?.trim());
+  const dateStripReserve = hasTermDates ? 8 : 0;
+  const commentBoxHeight = Math.max(22, Math.min(40, sigAreaTop - afterY - 10 - dateStripReserve));
+  if (afterY + 22 <= sigAreaTop - dateStripReserve) {
     doc.setDrawColor(...rule);
     doc.setFillColor(250, 251, 252);
     doc.rect(marginX, afterY, contentWidth, commentBoxHeight, 'FD');
@@ -213,7 +285,21 @@ function drawReportCardPage(
     doc.setTextColor(...ink);
     const commentText = entry.learner.notes.trim() || 'No general comment recorded.';
     const wrapped = doc.splitTextToSize(commentText, contentWidth - 8);
-    doc.text(wrapped.slice(0, 6), marginX + 4, afterY + 12.5);
+    doc.text(wrapped.slice(0, 5), marginX + 4, afterY + 12.5);
+    afterY += commentBoxHeight + 5;
+  }
+
+  // Closing Date / Next Term Opens line
+  if (hasTermDates && afterY <= sigAreaTop) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...muted);
+    if (school.closingDate?.trim()) {
+      doc.text(`Term Closing Date: ${school.closingDate}`, marginX, afterY);
+    }
+    if (school.nextTermDate?.trim()) {
+      doc.text(`Next Term Opens: ${school.nextTermDate}`, pageWidth - marginX, afterY, { align: 'right' });
+    }
   }
 
   // Signature Lines (strictly Head Teacher bottom-left, Class Tutor / Examiner bottom-right; NO Parent/Guardian field)
@@ -254,9 +340,10 @@ export function exportLearnerReportCardPdf(
   entry: RankedLearner,
   termLabel: string,
   rankedCount: number,
+  allResults?: AssessmentResult[],
 ): void {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  drawReportCardPage(doc, school, entry, termLabel, rankedCount, true);
+  drawReportCardPage(doc, school, entry, termLabel, rankedCount, true, allResults);
   const fileName = `${safeFileName(school.name)}_${safeFileName(entry.learner.name)}_${safeFileName(termLabel)}.pdf`;
   doc.save(fileName);
 }
@@ -266,12 +353,13 @@ export function exportAllReportCardsPdf(
   entries: RankedLearner[],
   termLabel: string,
   gradeLabel: string,
+  allResults?: AssessmentResult[],
 ): void {
   if (entries.length === 0) return;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const rankedCount = entries.filter((e) => e.rank !== null).length;
   entries.forEach((entry, idx) => {
-    drawReportCardPage(doc, school, entry, termLabel, rankedCount, idx === 0);
+    drawReportCardPage(doc, school, entry, termLabel, rankedCount, idx === 0, allResults);
   });
   const fileName = `${safeFileName(school.name)}_${safeFileName(gradeLabel)}_${safeFileName(termLabel)}_Report_Cards.pdf`;
   doc.save(fileName);

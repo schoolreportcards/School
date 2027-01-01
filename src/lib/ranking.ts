@@ -1,4 +1,11 @@
-import { calculatePercentage, computeGradeLabel, type TermFilter } from './constants';
+import {
+  ACADEMIC_TERMS,
+  type AcademicTerm,
+  calculatePercentage,
+  computeGradeLabel,
+  type GradingScale,
+  type TermFilter,
+} from './constants';
 import type { AssessmentResult, Learner, RankedLearner } from './types';
 
 export interface RankingFilterOptions {
@@ -6,6 +13,7 @@ export interface RankingFilterOptions {
   grade: string; // 'All Grades' or specific grade
   subject: string; // 'All Subjects' or specific subject
   title: string; // 'All Assessments' or specific title
+  gradingScale?: GradingScale;
 }
 
 export function buildRankedLearners(
@@ -13,6 +21,7 @@ export function buildRankedLearners(
   results: AssessmentResult[],
   filters: RankingFilterOptions,
 ): RankedLearner[] {
+  const scale = filters.gradingScale ?? 'ecz';
   const visibleLearners =
     filters.grade === 'All Grades'
       ? learners
@@ -51,7 +60,7 @@ export function buildRankedLearners(
       totalScore: Math.round(totalScore * 10) / 10,
       totalMaxScore: Math.round(totalMaxScore * 10) / 10,
       averagePercent,
-      gradeLabel: averagePercent !== null ? computeGradeLabel(averagePercent) : '—',
+      gradeLabel: averagePercent !== null ? computeGradeLabel(averagePercent, scale) : '—',
       rank: null,
       isTied: false,
     };
@@ -93,4 +102,75 @@ export function buildRankedLearners(
   }
 
   return summaries;
+}
+
+export interface SubjectAnalyticsRow {
+  subject: string;
+  count: number;
+  learnerCount: number;
+  averagePercent: number;
+  passRate: number;
+  highest: number;
+  lowest: number;
+  gradeLabel: string;
+}
+
+export function computeSubjectAnalytics(
+  ranked: RankedLearner[],
+  scale: GradingScale = 'ecz',
+): SubjectAnalyticsRow[] {
+  const map = new Map<string, { learnerIds: Set<string>; percentages: number[] }>();
+  for (const entry of ranked) {
+    for (const r of entry.results) {
+      const pct = calculatePercentage(r.score, r.maxScore);
+      const bucket = map.get(r.subject) ?? { learnerIds: new Set<string>(), percentages: [] };
+      bucket.learnerIds.add(entry.learner.id);
+      bucket.percentages.push(pct);
+      map.set(r.subject, bucket);
+    }
+  }
+
+  return Array.from(map.entries())
+    .map(([subject, { learnerIds, percentages }]) => {
+      const sum = percentages.reduce((acc, p) => acc + p, 0);
+      const avg = Math.round((sum / percentages.length) * 10) / 10;
+      const passed = percentages.filter((p) => p >= 50).length;
+      const passRate = Math.round((passed / percentages.length) * 100);
+      return {
+        subject,
+        count: percentages.length,
+        learnerCount: learnerIds.size,
+        averagePercent: avg,
+        passRate,
+        highest: Math.max(...percentages),
+        lowest: Math.min(...percentages),
+        gradeLabel: computeGradeLabel(avg, scale),
+      };
+    })
+    .sort((a, b) => b.averagePercent - a.averagePercent);
+}
+
+export interface TermProgressItem {
+  term: AcademicTerm;
+  averagePercent: number | null;
+  count: number;
+}
+
+export function computeTermProgression(
+  learnerId: string,
+  allResults: AssessmentResult[],
+): TermProgressItem[] {
+  return ACADEMIC_TERMS.map((term) => {
+    const items = allResults.filter((r) => r.learnerId === learnerId && r.term === term);
+    if (items.length === 0) {
+      return { term, averagePercent: null, count: 0 };
+    }
+    const avg =
+      Math.round(
+        (items.reduce((sum, r) => sum + calculatePercentage(r.score, r.maxScore), 0) /
+          items.length) *
+          10,
+      ) / 10;
+    return { term, averagePercent: avg, count: items.length };
+  });
 }

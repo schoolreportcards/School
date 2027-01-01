@@ -44,6 +44,31 @@
           "pattern": "^$|^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Authentication UID linked to this school account, or empty string if unlinked."
         },
+        "logoDataUrl": {
+          "type": "string",
+          "maxLength": 60000,
+          "description": "Compressed school crest/logo data URL printed on report cards."
+        },
+        "academicYear": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Current academic year label (e.g., 2027)."
+        },
+        "closingDate": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Term closing date printed on report cards."
+        },
+        "nextTermDate": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Next term opening date printed on report cards."
+        },
+        "gradingScale": {
+          "type": "string",
+          "enum": ["ecz", "letter", "percentage"],
+          "description": "Grading scale used for labels across report cards."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -95,6 +120,19 @@
           "type": "string",
           "maxLength": 1000,
           "description": "General Comment displayed on the learner's report card."
+        },
+        "daysPresent": {
+          "type": "number",
+          "description": "Number of school days attended (0 to 366)."
+        },
+        "totalDays": {
+          "type": "number",
+          "description": "Total school days in the term (0 to 366)."
+        },
+        "conduct": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Learner conduct rating displayed on the report card."
         },
         "createdAt": {
           "type": "string",

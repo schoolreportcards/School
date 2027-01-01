@@ -14,6 +14,30 @@ export const ACADEMIC_TERMS = ['Term 1', 'Term 2', 'Term 3'] as const;
 export type AcademicTerm = (typeof ACADEMIC_TERMS)[number];
 export type TermFilter = AcademicTerm | 'All Terms';
 
+export const GRADING_SCALES = [
+  { id: 'ecz', label: 'ECZ 1–9 (Distinction / Merit / Credit / Pass / Fail)' },
+  { id: 'letter', label: 'Letter Grades (A+ to F)' },
+  { id: 'percentage', label: 'Performance Bands (Distinction to Needs Work)' },
+] as const;
+export type GradingScale = (typeof GRADING_SCALES)[number]['id'];
+
+export const CONDUCT_OPTIONS = [
+  'Excellent',
+  'Very Good',
+  'Good',
+  'Satisfactory',
+  'Needs Improvement',
+] as const;
+
+export const QUICK_COMMENT_TEMPLATES = [
+  { label: 'Outstanding', text: 'Outstanding performance across subjects. Keep up the excellent focus and discipline.' },
+  { label: 'Very Good', text: 'Very good progress this term. Consistent effort and active participation are paying off.' },
+  { label: 'Good & Steady', text: 'A solid and steady performance. With more revision in weaker topics, even higher marks are within reach.' },
+  { label: 'Average Effort', text: 'Fair performance. Needs more consistent daily practice and attentiveness during lessons.' },
+  { label: 'Needs Support', text: 'Below expected standard. Regular homework, extra revision, and closer follow-up are strongly encouraged next term.' },
+  { label: 'Good Conduct', text: 'Well-behaved, respectful, and cooperative throughout the term.' },
+] as const;
+
 export const STANDARD_GRADES = [
   'Grade 6',
   'Grade 7',
@@ -72,6 +96,11 @@ export const LIMITS = {
   PHONE_MAX: 40,
   MOTTO_MAX: 160,
   HEAD_TEACHER_MAX: 100,
+  LOGO_DATA_URL_MAX: 60000,
+  ACADEMIC_YEAR_MAX: 20,
+  DATE_LABEL_MAX: 40,
+  CONDUCT_MAX: 40,
+  DAYS_MAX: 366,
   EMAIL_MIN: 5,
   EMAIL_MAX: 120,
   EMAIL_PATTERN: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
@@ -125,8 +154,26 @@ export function calculatePercentage(score: number, maxScore: number): number {
   return Math.round(((score / maxScore) * 100) * 10) / 10;
 }
 
-/** ECZ-aligned default grading label for percentage score */
-export function computeGradeLabel(percent: number): string {
+/** Computes grade label using the school's selected grading scale (defaults to ECZ 1–9). */
+export function computeGradeLabel(percent: number, scale: GradingScale = 'ecz'): string {
+  if (scale === 'letter') {
+    if (percent >= 90) return 'A+';
+    if (percent >= 80) return 'A';
+    if (percent >= 75) return 'B+';
+    if (percent >= 70) return 'B';
+    if (percent >= 65) return 'C+';
+    if (percent >= 60) return 'C';
+    if (percent >= 50) return 'D';
+    if (percent >= 40) return 'E';
+    return 'F';
+  }
+  if (scale === 'percentage') {
+    if (percent >= 80) return 'Distinction';
+    if (percent >= 65) return 'Merit';
+    if (percent >= 50) return 'Credit';
+    if (percent >= 40) return 'Pass';
+    return 'Needs Work';
+  }
   if (percent >= 75) return 'Dist 1';
   if (percent >= 70) return 'Dist 2';
   if (percent >= 65) return 'Merit 3';
@@ -136,6 +183,21 @@ export function computeGradeLabel(percent: number): string {
   if (percent >= 45) return 'Pass 7';
   if (percent >= 40) return 'Pass 8';
   return 'Fail 9';
+}
+
+export function getNextNaturalGrade(grade: string): string {
+  const trimmed = grade.trim();
+  const gradeMatch = /^grade\s*(\d+)$/i.exec(trimmed);
+  if (gradeMatch) {
+    const n = parseInt(gradeMatch[1], 10);
+    return n < 12 ? `Grade ${n + 1}` : 'GCE Candidate';
+  }
+  const formMatch = /^form\s*(\d+)$/i.exec(trimmed);
+  if (formMatch) {
+    const n = parseInt(formMatch[1], 10);
+    return n < 6 ? `Form ${n + 1}` : 'GCE Candidate';
+  }
+  return '';
 }
 
 export function gradeRankOrder(grade: string): [number, number, string] {

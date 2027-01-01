@@ -16,11 +16,13 @@ import {
 import {
   type AcademicTerm,
   ensureTermPrefix,
+  type GradingScale,
   LIMITS,
   normalizeEmail,
   sanitizeMultiline,
   sanitizeText,
 } from './constants';
+import type { SchoolBackupFile } from './backup';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import type { AssessmentResult, Learner, School } from './types';
 
@@ -30,6 +32,11 @@ function toMillis(value: unknown): number | null {
   if (value instanceof Timestamp) return value.toMillis();
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   return null;
+}
+
+function parseGradingScale(val: unknown): GradingScale {
+  if (val === 'letter' || val === 'percentage' || val === 'ecz') return val;
+  return 'ecz';
 }
 
 function mapSchool(id: string, data: DocumentData): School {
@@ -42,6 +49,11 @@ function mapSchool(id: string, data: DocumentData): School {
     headTeacher: typeof data.headTeacher === 'string' ? data.headTeacher : '',
     adminEmail: typeof data.adminEmail === 'string' ? data.adminEmail : '',
     linkedUid: typeof data.linkedUid === 'string' ? data.linkedUid : '',
+    logoDataUrl: typeof data.logoDataUrl === 'string' ? data.logoDataUrl : '',
+    academicYear: typeof data.academicYear === 'string' ? data.academicYear : '',
+    closingDate: typeof data.closingDate === 'string' ? data.closingDate : '',
+    nextTermDate: typeof data.nextTermDate === 'string' ? data.nextTermDate : '',
+    gradingScale: parseGradingScale(data.gradingScale),
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
   };
@@ -54,6 +66,9 @@ function mapLearner(id: string, schoolId: string, data: DocumentData): Learner {
     name: typeof data.name === 'string' ? data.name : 'Unnamed Learner',
     grade: typeof data.grade === 'string' ? data.grade : 'Unassigned',
     notes: typeof data.notes === 'string' ? data.notes : '',
+    daysPresent: typeof data.daysPresent === 'number' && Number.isFinite(data.daysPresent) ? data.daysPresent : null,
+    totalDays: typeof data.totalDays === 'number' && Number.isFinite(data.totalDays) ? data.totalDays : null,
+    conduct: typeof data.conduct === 'string' ? data.conduct : '',
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
   };
@@ -249,20 +264,45 @@ export async function updateSchoolLinkedUid(existing: School, linkedUid: string)
 
 export async function updateSchoolBranding(
   existing: School,
-  patch: Pick<School, 'name' | 'location' | 'phone' | 'motto' | 'headTeacher'>,
+  patch: Pick<
+    School,
+    | 'name'
+    | 'location'
+    | 'phone'
+    | 'motto'
+    | 'headTeacher'
+    | 'logoDataUrl'
+    | 'academicYear'
+    | 'closingDate'
+    | 'nextTermDate'
+    | 'gradingScale'
+  >,
 ): Promise<School> {
   const cleanName = sanitizeText(patch.name, LIMITS.SCHOOL_NAME_MAX);
   const cleanLocation = sanitizeText(patch.location, LIMITS.LOCATION_MAX);
   const cleanPhone = sanitizeText(patch.phone, LIMITS.PHONE_MAX);
   const cleanMotto = sanitizeText(patch.motto, LIMITS.MOTTO_MAX);
   const cleanHeadTeacher = sanitizeText(patch.headTeacher, LIMITS.HEAD_TEACHER_MAX);
+  const cleanLogo =
+    patch.logoDataUrl !== undefined
+      ? patch.logoDataUrl.slice(0, LIMITS.LOGO_DATA_URL_MAX)
+      : (existing.logoDataUrl ?? '');
+  const cleanYear = sanitizeText(patch.academicYear ?? existing.academicYear ?? '', LIMITS.ACADEMIC_YEAR_MAX);
+  const cleanClosing = sanitizeText(patch.closingDate ?? existing.closingDate ?? '', LIMITS.DATE_LABEL_MAX);
+  const cleanNextTerm = sanitizeText(patch.nextTermDate ?? existing.nextTermDate ?? '', LIMITS.DATE_LABEL_MAX);
+  const cleanScale: GradingScale = parseGradingScale(patch.gradingScale ?? existing.gradingScale);
 
   if (
     cleanName === existing.name &&
     cleanLocation === existing.location &&
     cleanPhone === existing.phone &&
     cleanMotto === existing.motto &&
-    cleanHeadTeacher === existing.headTeacher
+    cleanHeadTeacher === existing.headTeacher &&
+    cleanLogo === (existing.logoDataUrl ?? '') &&
+    cleanYear === (existing.academicYear ?? '') &&
+    cleanClosing === (existing.closingDate ?? '') &&
+    cleanNextTerm === (existing.nextTermDate ?? '') &&
+    cleanScale === (existing.gradingScale ?? 'ecz')
   ) {
     return existing;
   }
@@ -275,6 +315,11 @@ export async function updateSchoolBranding(
       phone: cleanPhone,
       motto: cleanMotto,
       headTeacher: cleanHeadTeacher,
+      logoDataUrl: cleanLogo,
+      academicYear: cleanYear,
+      closingDate: cleanClosing,
+      nextTermDate: cleanNextTerm,
+      gradingScale: cleanScale,
       updatedAt: serverTimestamp(),
     });
     return {
@@ -284,6 +329,11 @@ export async function updateSchoolBranding(
       phone: cleanPhone,
       motto: cleanMotto,
       headTeacher: cleanHeadTeacher,
+      logoDataUrl: cleanLogo,
+      academicYear: cleanYear,
+      closingDate: cleanClosing,
+      nextTermDate: cleanNextTerm,
+      gradingScale: cleanScale,
       updatedAt: Date.now(),
     };
   } catch (error) {
@@ -403,33 +453,109 @@ export async function addLearnersBulk(schoolId: string, names: string[], grade: 
 
 export async function updateLearnerDetails(
   existing: Learner,
-  patch: Partial<Pick<Learner, 'name' | 'grade' | 'notes'>>,
+  patch: Partial<Pick<Learner, 'name' | 'grade' | 'notes' | 'daysPresent' | 'totalDays' | 'conduct'>>,
 ): Promise<Learner> {
   const cleanName = patch.name !== undefined ? sanitizeText(patch.name, LIMITS.LEARNER_NAME_MAX) : existing.name;
   const cleanGrade = patch.grade !== undefined ? sanitizeText(patch.grade, LIMITS.GRADE_MAX) : existing.grade;
   const cleanNotes = patch.notes !== undefined ? sanitizeMultiline(patch.notes, LIMITS.NOTES_MAX) : existing.notes;
+  const cleanConduct =
+    patch.conduct !== undefined
+      ? sanitizeText(patch.conduct, LIMITS.CONDUCT_MAX)
+      : (existing.conduct ?? '');
 
-  if (cleanName === existing.name && cleanGrade === existing.grade && cleanNotes === existing.notes) {
+  const rawTotal = patch.totalDays !== undefined ? patch.totalDays : existing.totalDays;
+  const rawPresent = patch.daysPresent !== undefined ? patch.daysPresent : existing.daysPresent;
+
+  const cleanTotalDays =
+    typeof rawTotal === 'number' && Number.isFinite(rawTotal)
+      ? Math.min(LIMITS.DAYS_MAX, Math.max(0, Math.round(rawTotal)))
+      : 0;
+  const cleanDaysPresent =
+    typeof rawPresent === 'number' && Number.isFinite(rawPresent)
+      ? Math.min(
+          cleanTotalDays > 0 ? cleanTotalDays : LIMITS.DAYS_MAX,
+          Math.max(0, Math.round(rawPresent)),
+        )
+      : 0;
+
+  if (
+    cleanName === existing.name &&
+    cleanGrade === existing.grade &&
+    cleanNotes === existing.notes &&
+    cleanConduct === (existing.conduct ?? '') &&
+    cleanDaysPresent === (existing.daysPresent ?? 0) &&
+    cleanTotalDays === (existing.totalDays ?? 0)
+  ) {
     return existing;
   }
 
   const path = `schools/${existing.schoolId}/learners/${existing.id}`;
+  const updatePayload: Record<string, unknown> = {
+    name: cleanName,
+    grade: cleanGrade,
+    notes: cleanNotes,
+    conduct: cleanConduct,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (patch.daysPresent !== undefined || existing.daysPresent !== null && existing.daysPresent !== undefined) {
+    updatePayload.daysPresent = cleanDaysPresent;
+  }
+  if (patch.totalDays !== undefined || existing.totalDays !== null && existing.totalDays !== undefined) {
+    updatePayload.totalDays = cleanTotalDays;
+  }
+
   try {
-    await updateDoc(doc(db, path), {
-      name: cleanName,
-      grade: cleanGrade,
-      notes: cleanNotes,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, path), updatePayload);
     return {
       ...existing,
       name: cleanName,
       grade: cleanGrade,
       notes: cleanNotes,
+      conduct: cleanConduct,
+      daysPresent: cleanTotalDays > 0 || cleanDaysPresent > 0 ? cleanDaysPresent : null,
+      totalDays: cleanTotalDays > 0 || cleanDaysPresent > 0 ? cleanTotalDays : null,
       updatedAt: Date.now(),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+/**
+ * Promotes a group of learners to a new grade/class in chunked batches while preserving all past results.
+ */
+export async function promoteClassLearners(
+  schoolId: string,
+  learnersToPromote: Learner[],
+  targetGrade: string,
+): Promise<Learner[]> {
+  const cleanTarget = sanitizeText(targetGrade, LIMITS.GRADE_MAX);
+  if (!cleanTarget || learnersToPromote.length === 0) return [];
+  const learnersPath = `schools/${schoolId}/learners`;
+  const now = Date.now();
+  const updated: Learner[] = [];
+
+  try {
+    for (let i = 0; i < learnersToPromote.length; i += MAX_BATCH_OPS) {
+      const chunk = learnersToPromote.slice(i, i + MAX_BATCH_OPS);
+      const batch = writeBatch(db);
+      for (const l of chunk) {
+        if (l.grade === cleanTarget) {
+          updated.push(l);
+          continue;
+        }
+        batch.update(doc(db, learnersPath, l.id), {
+          grade: cleanTarget,
+          updatedAt: serverTimestamp(),
+        });
+        updated.push({ ...l, grade: cleanTarget, updatedAt: now });
+      }
+      await batch.commit();
+    }
+    return updated;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, learnersPath);
   }
 }
 
@@ -596,4 +722,300 @@ export async function deleteAssessmentResult(schoolId: string, resultId: string)
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export interface RestoreBackupStats {
+  learnersCreated: number;
+  learnersUpdated: number;
+  resultsCreated: number;
+  resultsUpdated: number;
+  learners: Learner[];
+  results: AssessmentResult[];
+}
+
+/**
+ * Restores a validated JSON backup strictly into `targetSchoolId`.
+ * Non-destructive merge: never deletes existing records, never touches adminEmail/linkedUid,
+ * commits learners first so result creation passes Firestore's exists() rule, and skips no-ops.
+ */
+export async function restoreSchoolBackup(
+  targetSchoolId: string,
+  existingLearners: Learner[],
+  existingResults: AssessmentResult[],
+  backup: SchoolBackupFile,
+): Promise<RestoreBackupStats> {
+  const now = Date.now();
+  const learnersMap = new Map(existingLearners.map((l) => [l.id, l]));
+  const resultsMap = new Map(existingResults.map((r) => [r.id, r]));
+
+  const learnerOps: Array<{ type: 'create' | 'update'; docId: string; data: Record<string, unknown>; next: Learner }> = [];
+  let learnersCreated = 0;
+  let learnersUpdated = 0;
+
+  for (const b of backup.learners) {
+    const cleanName = sanitizeText(b.name, LIMITS.LEARNER_NAME_MAX);
+    const cleanGrade = sanitizeText(b.grade, LIMITS.GRADE_MAX);
+    const cleanNotes = sanitizeMultiline(b.notes, LIMITS.NOTES_MAX);
+    const hasConduct = typeof b.conduct === 'string' && b.conduct.trim().length > 0;
+    const cleanConduct = hasConduct ? sanitizeText(b.conduct ?? '', LIMITS.CONDUCT_MAX) : '';
+    const hasTotal = typeof b.totalDays === 'number' && Number.isFinite(b.totalDays);
+    const hasPresent = typeof b.daysPresent === 'number' && Number.isFinite(b.daysPresent);
+    const cleanTotal = hasTotal ? Math.min(LIMITS.DAYS_MAX, Math.max(0, Math.round(b.totalDays!))) : null;
+    const cleanPresent = hasPresent
+      ? Math.min(cleanTotal && cleanTotal > 0 ? cleanTotal : LIMITS.DAYS_MAX, Math.max(0, Math.round(b.daysPresent!)))
+      : null;
+
+    const prev = learnersMap.get(b.id);
+
+    if (!prev) {
+      const data: Record<string, unknown> = {
+        schoolId: targetSchoolId,
+        name: cleanName,
+        grade: cleanGrade,
+        notes: cleanNotes,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (cleanConduct) data.conduct = cleanConduct;
+      if (cleanPresent !== null) data.daysPresent = cleanPresent;
+      if (cleanTotal !== null) data.totalDays = cleanTotal;
+
+      learnerOps.push({
+        type: 'create',
+        docId: b.id,
+        data,
+        next: {
+          id: b.id,
+          schoolId: targetSchoolId,
+          name: cleanName,
+          grade: cleanGrade,
+          notes: cleanNotes,
+          conduct: cleanConduct,
+          daysPresent: cleanPresent,
+          totalDays: cleanTotal,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      learnersCreated += 1;
+    } else {
+      const nextConduct = hasConduct ? cleanConduct : (prev.conduct ?? '');
+      const nextPresent = hasPresent ? cleanPresent : (prev.daysPresent ?? null);
+      const nextTotal = hasTotal ? cleanTotal : (prev.totalDays ?? null);
+
+      const changed =
+        prev.name !== cleanName ||
+        prev.grade !== cleanGrade ||
+        prev.notes !== cleanNotes ||
+        (hasConduct && (prev.conduct ?? '') !== nextConduct) ||
+        (hasPresent && (prev.daysPresent ?? null) !== nextPresent) ||
+        (hasTotal && (prev.totalDays ?? null) !== nextTotal);
+
+      if (changed) {
+        const data: Record<string, unknown> = {
+          name: cleanName,
+          grade: cleanGrade,
+          notes: cleanNotes,
+          updatedAt: serverTimestamp(),
+        };
+        if (hasConduct) data.conduct = nextConduct;
+        if (hasPresent) data.daysPresent = nextPresent;
+        if (hasTotal) data.totalDays = nextTotal;
+
+        learnerOps.push({
+          type: 'update',
+          docId: b.id,
+          data,
+          next: {
+            ...prev,
+            name: cleanName,
+            grade: cleanGrade,
+            notes: cleanNotes,
+            conduct: nextConduct,
+            daysPresent: nextPresent,
+            totalDays: nextTotal,
+            updatedAt: now,
+          },
+        });
+        learnersUpdated += 1;
+      }
+    }
+  }
+
+  // Phase 1: Commit learners in chunked batches
+  const learnersColPath = `schools/${targetSchoolId}/learners`;
+  try {
+    for (let i = 0; i < learnerOps.length; i += MAX_BATCH_OPS) {
+      const chunk = learnerOps.slice(i, i + MAX_BATCH_OPS);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        const ref = doc(db, learnersColPath, op.docId);
+        if (op.type === 'create') {
+          batch.set(ref, op.data);
+        } else {
+          batch.update(ref, op.data);
+        }
+        learnersMap.set(op.docId, op.next);
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, learnersColPath);
+  }
+
+  // Phase 2: Commit results in chunked batches (all referenced learners now exist)
+  const resultsColPath = `schools/${targetSchoolId}/results`;
+  const resultsCol = collection(db, resultsColPath);
+  const resultOps: Array<{ type: 'create' | 'update'; docId: string; data: Record<string, unknown>; next: AssessmentResult }> = [];
+  let resultsCreated = 0;
+  let resultsUpdated = 0;
+
+  for (const b of backup.results) {
+    if (!learnersMap.has(b.learnerId)) continue;
+    const maxScore = Math.min(LIMITS.MAX_SCORE_LIMIT, Math.max(0.5, Number(b.maxScore)));
+    const score = Math.min(maxScore, Math.max(0, Number(b.score)));
+    const cleanSubject = sanitizeText(b.subject, LIMITS.SUBJECT_MAX);
+    const cleanTitle = ensureTermPrefix(b.title, b.term);
+    const cleanGradeLabel = sanitizeText(b.gradeLabel, LIMITS.GRADE_LABEL_MAX) || '—';
+    const cleanFeedback = sanitizeMultiline(b.feedback, LIMITS.FEEDBACK_MAX);
+
+    const prev = resultsMap.get(b.id);
+    if (!prev) {
+      resultOps.push({
+        type: 'create',
+        docId: b.id,
+        data: {
+          schoolId: targetSchoolId,
+          learnerId: b.learnerId,
+          term: b.term,
+          subject: cleanSubject,
+          title: cleanTitle,
+          score,
+          maxScore,
+          gradeLabel: cleanGradeLabel,
+          feedback: cleanFeedback,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        next: {
+          id: b.id,
+          schoolId: targetSchoolId,
+          learnerId: b.learnerId,
+          term: b.term,
+          subject: cleanSubject,
+          title: cleanTitle,
+          score,
+          maxScore,
+          gradeLabel: cleanGradeLabel,
+          feedback: cleanFeedback,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      resultsCreated += 1;
+    } else if (prev.learnerId !== b.learnerId) {
+      // Avoid violating immutable learnerId rule if ID collides across learners
+      const freshRef = doc(resultsCol);
+      resultOps.push({
+        type: 'create',
+        docId: freshRef.id,
+        data: {
+          schoolId: targetSchoolId,
+          learnerId: b.learnerId,
+          term: b.term,
+          subject: cleanSubject,
+          title: cleanTitle,
+          score,
+          maxScore,
+          gradeLabel: cleanGradeLabel,
+          feedback: cleanFeedback,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        next: {
+          id: freshRef.id,
+          schoolId: targetSchoolId,
+          learnerId: b.learnerId,
+          term: b.term,
+          subject: cleanSubject,
+          title: cleanTitle,
+          score,
+          maxScore,
+          gradeLabel: cleanGradeLabel,
+          feedback: cleanFeedback,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      resultsCreated += 1;
+    } else if (
+      prev.term !== b.term ||
+      prev.subject !== cleanSubject ||
+      prev.title !== cleanTitle ||
+      prev.score !== score ||
+      prev.maxScore !== maxScore ||
+      prev.gradeLabel !== cleanGradeLabel ||
+      prev.feedback !== cleanFeedback
+    ) {
+      resultOps.push({
+        type: 'update',
+        docId: b.id,
+        data: {
+          term: b.term,
+          subject: cleanSubject,
+          title: cleanTitle,
+          score,
+          maxScore,
+          gradeLabel: cleanGradeLabel,
+          feedback: cleanFeedback,
+          updatedAt: serverTimestamp(),
+        },
+        next: {
+          ...prev,
+          term: b.term,
+          subject: cleanSubject,
+          title: cleanTitle,
+          score,
+          maxScore,
+          gradeLabel: cleanGradeLabel,
+          feedback: cleanFeedback,
+          updatedAt: now,
+        },
+      });
+      resultsUpdated += 1;
+    }
+  }
+
+  try {
+    for (let i = 0; i < resultOps.length; i += MAX_BATCH_OPS) {
+      const chunk = resultOps.slice(i, i + MAX_BATCH_OPS);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        const ref = doc(db, resultsColPath, op.docId);
+        if (op.type === 'create') {
+          batch.set(ref, op.data);
+        } else {
+          batch.update(ref, op.data);
+        }
+        resultsMap.set(op.docId, op.next);
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, resultsColPath);
+  }
+
+  const nextLearners = Array.from(learnersMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+  );
+  const nextResults = Array.from(resultsMap.values());
+
+  return {
+    learnersCreated,
+    learnersUpdated,
+    resultsCreated,
+    resultsUpdated,
+    learners: nextLearners,
+    results: nextResults,
+  };
 }

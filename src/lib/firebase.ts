@@ -86,7 +86,7 @@ export function parseFriendlyError(error: unknown): string {
     if (parsed && typeof parsed.error === 'string') {
       const inner = parsed.error.toLowerCase();
       if (inner.includes('permission') || inner.includes('insufficient')) {
-        return 'Permission denied by Firestore security rules. Verify your account access and confirm firestore.rules is deployed.';
+        return 'Permission denied by Firestore security rules. Make sure you are signed in with a verified developer email and that you published the latest firestore.rules in Firebase Console (school-report-card-e8d42).';
       }
       if (inner.includes('quota')) {
         return 'Daily Firestore quota exceeded. Quota resets at midnight Pacific time.';

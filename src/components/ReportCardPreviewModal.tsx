@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Download, Pencil, Printer } from 'lucide-react';
-import { calculatePercentage, formatOrdinal } from '../lib/constants';
+import { calculatePercentage, formatOrdinal, type GradingScale } from '../lib/constants';
 import { exportLearnerReportCardPdf } from '../lib/pdfExport';
+import { computeTermProgression } from '../lib/ranking';
 import type { AssessmentResult, Learner, RankedLearner, School } from '../lib/types';
 import { InlineLearnerEditor } from './InlineLearnerEditor';
 import { ModalShell } from './ModalShell';
@@ -10,8 +11,10 @@ interface ReportCardPreviewModalProps {
   open: boolean;
   school: School;
   entry: RankedLearner | null;
+  allResults: AssessmentResult[];
   termLabel: string;
   rankedCount: number;
+  gradingScale?: GradingScale;
   onClose: () => void;
   onLearnerUpdated: (updated: Learner) => void;
   onResultUpdated: (updated: AssessmentResult) => void;
@@ -23,8 +26,10 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
   open,
   school,
   entry,
+  allResults,
   termLabel,
   rankedCount,
+  gradingScale = 'ecz',
   onClose,
   onLearnerUpdated,
   onResultUpdated,
@@ -40,6 +45,23 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
       ? `${formatOrdinal(entry.rank)} of ${rankedCount}${entry.isTied ? ' (Tied)' : ''}`
       : 'Not Ranked';
   const contactParts = [school.location, school.phone ? `Tel: ${school.phone}` : ''].filter(Boolean);
+  const fullTermHeading = school.academicYear ? `${termLabel} · ${school.academicYear}` : termLabel;
+
+  const hasAttendance =
+    entry.learner.daysPresent !== null &&
+    entry.learner.daysPresent !== undefined &&
+    entry.learner.totalDays !== null &&
+    entry.learner.totalDays !== undefined &&
+    entry.learner.totalDays > 0;
+  const attendanceText = hasAttendance
+    ? `${entry.learner.daysPresent} / ${entry.learner.totalDays} days`
+    : '';
+  const hasConduct = Boolean(entry.learner.conduct?.trim());
+  const hasTermDates = Boolean(school.closingDate?.trim() || school.nextTermDate?.trim());
+
+  const termProgression = computeTermProgression(entry.learner.id, allResults);
+  const populatedTerms = termProgression.filter((t) => t.averagePercent !== null);
+  const showProgression = populatedTerms.length >= 2;
 
   return (
     <ModalShell
@@ -73,7 +95,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
             <button
               type="button"
               onClick={() => {
-                exportLearnerReportCardPdf(school, entry, termLabel, rankedCount);
+                exportLearnerReportCardPdf(school, entry, termLabel, rankedCount, allResults);
                 onNotify(`Downloaded report card PDF for ${entry.learner.name}.`, 'success');
               }}
               className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] transition-colors"
@@ -90,6 +112,13 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
         <section className="report-card-paper rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8 text-[var(--ink)]">
           {/* School Heading */}
           <div className="text-center border-b-2 border-[var(--accent)] pb-4">
+            {school.logoDataUrl ? (
+              <img
+                src={school.logoDataUrl}
+                alt={`${school.name} crest`}
+                className="mx-auto mb-2.5 h-16 w-16 object-contain"
+              />
+            ) : null}
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)] uppercase">
               {school.name}
             </h2>
@@ -108,31 +137,50 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
           {/* Term Label */}
           <div className="py-3 text-center">
             <p className="text-xs font-semibold tracking-[0.14em] text-[var(--accent)] uppercase">
-              Academic Report Card — {termLabel}
+              Academic Report Card — {fullTermHeading}
             </p>
           </div>
 
           {/* Learner Summary Band */}
-          <div className="paper-band grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-md border border-[var(--border)] bg-[var(--surface-muted)]/60 p-4 text-sm">
-            <div>
-              <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Learner</div>
-              <div className="mt-0.5 font-semibold text-[var(--ink)]">{entry.learner.name}</div>
-            </div>
-            <div>
-              <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Grade / Class</div>
-              <div className="mt-0.5 font-semibold text-[var(--ink)]">{entry.learner.grade}</div>
-            </div>
-            <div>
-              <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Class Position</div>
-              <div className="mt-0.5 font-semibold font-mono-num text-[var(--ink)]">{positionText}</div>
-            </div>
-            <div>
-              <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Average</div>
-              <div className="mt-0.5 font-semibold font-mono-num text-[var(--ink)]">
-                {entry.averagePercent !== null ? `${entry.averagePercent.toFixed(1)}%` : '—'}
-                <span className="font-sans text-xs font-normal text-[var(--ink-secondary)]"> ({entry.gradeLabel})</span>
+          <div className="paper-band rounded-md border border-[var(--border)] bg-[var(--surface-muted)]/60 p-4 text-sm space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div>
+                <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Learner</div>
+                <div className="mt-0.5 font-semibold text-[var(--ink)]">{entry.learner.name}</div>
+              </div>
+              <div>
+                <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Grade / Class</div>
+                <div className="mt-0.5 font-semibold text-[var(--ink)]">{entry.learner.grade}</div>
+              </div>
+              <div>
+                <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Class Position</div>
+                <div className="mt-0.5 font-semibold font-mono-num text-[var(--ink)]">{positionText}</div>
+              </div>
+              <div>
+                <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Average</div>
+                <div className="mt-0.5 font-semibold font-mono-num text-[var(--ink)]">
+                  {entry.averagePercent !== null ? `${entry.averagePercent.toFixed(1)}%` : '—'}
+                  <span className="font-sans text-xs font-normal text-[var(--ink-secondary)]"> ({entry.gradeLabel})</span>
+                </div>
               </div>
             </div>
+
+            {hasAttendance || hasConduct ? (
+              <div className="grid grid-cols-2 gap-4 border-t border-[var(--border)]/70 pt-2.5 text-xs">
+                <div>
+                  <span className="paper-muted uppercase tracking-wider text-[var(--ink-muted)]">Attendance: </span>
+                  <span className="font-semibold font-mono-num text-[var(--ink)]">
+                    {attendanceText || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="paper-muted uppercase tracking-wider text-[var(--ink-muted)]">Conduct: </span>
+                  <span className="font-semibold text-[var(--ink)]">
+                    {hasConduct ? entry.learner.conduct : '—'}
+                  </span>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {/* Marks Table */}
@@ -194,6 +242,25 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
             </div>
           ) : null}
 
+          {/* Term-over-Term Progress Strip */}
+          {showProgression ? (
+            <div className="mt-4 rounded-md border border-[var(--border)] bg-[var(--surface-muted)]/40 px-4 py-2.5">
+              <div className="paper-muted text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] mb-1.5">
+                Term Progress Overview
+              </div>
+              <div className="grid grid-cols-3 gap-3 text-xs">
+                {termProgression.map((tp) => (
+                  <div key={tp.term} className="flex items-baseline justify-between gap-2 border-r last:border-r-0 border-[var(--border)]/70 pr-3 last:pr-0">
+                    <span className="paper-muted text-[var(--ink-secondary)]">{tp.term}</span>
+                    <span className="font-semibold font-mono-num text-[var(--ink)]">
+                      {tp.averagePercent !== null ? `${tp.averagePercent.toFixed(1)}%` : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {/* General Comment */}
           <div className="mt-5 rounded-md border border-[var(--border)] p-4">
             <div className="paper-muted text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
@@ -203,6 +270,22 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
               {entry.learner.notes.trim() || 'No general comment recorded.'}
             </p>
           </div>
+
+          {/* Closing & Next Term Dates */}
+          {hasTermDates ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-xs text-[var(--ink-secondary)]">
+              {school.closingDate?.trim() ? (
+                <span>
+                  <strong className="text-[var(--ink)]">Term Closing Date:</strong> {school.closingDate}
+                </span>
+              ) : <span />}
+              {school.nextTermDate?.trim() ? (
+                <span>
+                  <strong className="text-[var(--ink)]">Next Term Opens:</strong> {school.nextTermDate}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* Signature Lines: Bottom-left Head Teacher, Bottom-right Class Tutor / Examiner (NO Parent / Guardian field) */}
           <div className="mt-10 grid grid-cols-2 gap-8 sm:gap-16 pt-2">
@@ -232,6 +315,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
             <InlineLearnerEditor
               learner={entry.learner}
               results={entry.results}
+              gradingScale={gradingScale}
               onLearnerUpdated={onLearnerUpdated}
               onResultUpdated={onResultUpdated}
               onResultDeleted={onResultDeleted}

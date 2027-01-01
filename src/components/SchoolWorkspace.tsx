@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpRight,
+  BarChart3,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -38,9 +40,11 @@ import {
 import { buildRankedLearners } from '../lib/ranking';
 import type { AssessmentResult, Learner, RankedLearner, School } from '../lib/types';
 import { AddLearnerModal } from './AddLearnerModal';
+import { AnalyticsPanel } from './AnalyticsPanel';
 import { BatchMarkEntryModal } from './BatchMarkEntryModal';
 import { ConfirmButton } from './ConfirmButton';
 import { InlineLearnerEditor } from './InlineLearnerEditor';
+import { PromoteClassModal } from './PromoteClassModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReportCardPreviewModal } from './ReportCardPreviewModal';
 import { SchoolDetailsModal } from './SchoolDetailsModal';
@@ -94,7 +98,11 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
   const [showAddLearner, setShowAddLearner] = useState(false);
   const [showBatchMarks, setShowBatchMarks] = useState(false);
   const [showSchoolDetails, setShowSchoolDetails] = useState(false);
+  const [showPromote, setShowPromote] = useState(false);
+  const [showAnalytics, setShowAnalytics] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  const gradingScale = school.gradingScale ?? 'ecz';
 
   const effectiveSubjectFilter =
     subjectChoice === CUSTOM_SUBJECT_OPTION
@@ -153,8 +161,9 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
         grade: gradeFilter,
         subject: effectiveSubjectFilter,
         title: activeTitleFilter,
+        gradingScale,
       }),
-    [learners, results, termFilter, gradeFilter, effectiveSubjectFilter, activeTitleFilter],
+    [learners, results, termFilter, gradeFilter, effectiveSubjectFilter, activeTitleFilter, gradingScale],
   );
 
   const visibleRanked = useMemo(() => {
@@ -256,6 +265,8 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Schools</span>
               </button>
+            ) : school.logoDataUrl ? (
+              <img src={school.logoDataUrl} alt={school.name} className="w-7 h-7 rounded-md object-contain shrink-0" />
             ) : (
               <img src="./icon.svg" alt="School Report Card" className="w-7 h-7 rounded-md shrink-0" />
             )}
@@ -334,6 +345,16 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
             >
               <PenLine className="w-4 h-4" />
               <span>Enter Marks</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowPromote(true)}
+              disabled={learners.length === 0}
+              className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs sm:text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ArrowUpRight className="w-4 h-4" />
+              <span>Promote Class</span>
             </button>
 
             <button
@@ -500,6 +521,20 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => setShowAnalytics((prev) => !prev)}
+                aria-expanded={showAnalytics}
+                className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  showAnalytics
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>{showAnalytics ? 'Hide Analytics' : 'Analytics'}</span>
+              </button>
+
+              <button
+                type="button"
                 disabled={rankedAll.length === 0}
                 onClick={() => {
                   exportClassRankingPdf(
@@ -521,7 +556,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                 type="button"
                 disabled={rankedAll.length === 0}
                 onClick={() => {
-                  exportAllReportCardsPdf(school, rankedAll, termFilter, gradeFilter);
+                  exportAllReportCardsPdf(school, rankedAll, termFilter, gradeFilter, results);
                   onNotify(`Downloaded ${rankedAll.length} report cards in one PDF.`, 'success');
                 }}
                 className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
@@ -532,6 +567,15 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
             </div>
           </div>
         </section>
+
+        {/* Subject Analytics & Missing-Marks Panel */}
+        {showAnalytics ? (
+          <AnalyticsPanel
+            ranked={rankedAll}
+            gradingScale={gradingScale}
+            onSelectLearnerPreview={(learnerId) => setPreviewLearnerId(learnerId)}
+          />
+        ) : null}
 
         {/* Rankings & Learners List */}
         <section>
@@ -663,7 +707,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              exportLearnerReportCardPdf(school, entry, termFilter, rankedCount);
+                              exportLearnerReportCardPdf(school, entry, termFilter, rankedCount, results);
                               onNotify(`Downloaded report card for ${entry.learner.name}.`, 'success');
                             }}
                             title="Download report card PDF"
@@ -689,6 +733,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                           <InlineLearnerEditor
                             learner={entry.learner}
                             results={entry.results}
+                            gradingScale={gradingScale}
                             onLearnerUpdated={handleLearnerUpdated}
                             onResultUpdated={handleResultUpdated}
                             onResultDeleted={handleResultDeleted}
@@ -730,8 +775,20 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
         defaultTerm={defaultBatchTerm}
         defaultGrade={gradeFilter}
         defaultSubject={effectiveSubjectFilter}
+        gradingScale={gradingScale}
         onClose={() => setShowBatchMarks(false)}
         onSaved={(saved) => onResultsChange([...results, ...saved])}
+        onNotify={onNotify}
+      />
+
+      <PromoteClassModal
+        open={showPromote}
+        schoolId={school.id}
+        learners={learners}
+        availableGrades={availableGrades}
+        defaultSourceGrade={gradeFilter}
+        onClose={() => setShowPromote(false)}
+        onPromoted={(merged) => onLearnersChange(merged)}
         onNotify={onNotify}
       />
 
@@ -739,8 +796,10 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
         open={Boolean(previewEntry)}
         school={school}
         entry={previewEntry}
+        allResults={results}
         termLabel={termFilter}
         rankedCount={rankedCount}
+        gradingScale={gradingScale}
         onClose={() => setPreviewLearnerId(null)}
         onLearnerUpdated={handleLearnerUpdated}
         onResultUpdated={handleResultUpdated}
@@ -751,9 +810,15 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
       <SchoolDetailsModal
         open={showSchoolDetails}
         school={school}
+        learners={learners}
+        results={results}
         isSuperAdmin={isSuperAdmin}
         onClose={() => setShowSchoolDetails(false)}
         onUpdated={onSchoolUpdated}
+        onDataRestored={(nextLearners, nextResults) => {
+          onLearnersChange(nextLearners);
+          onResultsChange(nextResults);
+        }}
         onNotify={onNotify}
       />
     </div>

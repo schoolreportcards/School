@@ -7,6 +7,7 @@ import {
   computeGradeLabel,
   CUSTOM_SUBJECT_OPTION,
   ensureTermPrefix,
+  type GradingScale,
   LIMITS,
 } from '../lib/constants';
 import { parseFriendlyError } from '../lib/firebase';
@@ -23,6 +24,7 @@ interface BatchMarkEntryModalProps {
   defaultTerm: AcademicTerm;
   defaultGrade: string;
   defaultSubject: string;
+  gradingScale?: GradingScale;
   onClose: () => void;
   onSaved: (results: AssessmentResult[]) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -42,6 +44,7 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
   defaultTerm,
   defaultGrade,
   defaultSubject,
+  gradingScale = 'ecz',
   onClose,
   onSaved,
   onNotify,
@@ -144,7 +147,7 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
         title: previewTitle,
         score: numericScore,
         maxScore: numericMax,
-        gradeLabel: computeGradeLabel(pct),
+        gradeLabel: computeGradeLabel(pct, gradingScale),
         feedback: drafts[learner.id]?.feedback ?? '',
       });
     }
@@ -372,7 +375,7 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
                         ) : pct !== null ? (
                           <span>
                             <strong className="text-[var(--ink)]">{pct.toFixed(1)}%</strong>
-                            <span className="text-[var(--ink-muted)]"> · {computeGradeLabel(pct)}</span>
+                            <span className="text-[var(--ink-muted)]"> · {computeGradeLabel(pct, gradingScale)}</span>
                           </span>
                         ) : (
                           <span className="text-[var(--ink-muted)]">—</span>

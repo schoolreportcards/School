@@ -1,27 +1,52 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { EmailAuthProvider, linkWithCredential, updatePassword } from 'firebase/auth';
-import { Check, Copy, Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react';
-import { buildSchoolLink, LIMITS } from '../lib/constants';
+import {
+  Check,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  ImagePlus,
+  KeyRound,
+  Loader2,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  exportSchoolBackupCsv,
+  exportSchoolBackupJson,
+  type ParsedBackupSummary,
+  parseAndValidateBackupJson,
+} from '../lib/backup';
+import { buildSchoolLink, GRADING_SCALES, type GradingScale, LIMITS } from '../lib/constants';
 import { auth, parseFriendlyError } from '../lib/firebase';
-import { updateSchoolBranding } from '../lib/firestoreService';
-import type { School } from '../lib/types';
+import { restoreSchoolBackup, updateSchoolBranding } from '../lib/firestoreService';
+import { compressSchoolLogo } from '../lib/imageUtils';
+import type { AssessmentResult, Learner, School } from '../lib/types';
 import { ModalShell } from './ModalShell';
 
 interface SchoolDetailsModalProps {
   open: boolean;
   school: School;
+  learners: Learner[];
+  results: AssessmentResult[];
   isSuperAdmin: boolean;
   onClose: () => void;
   onUpdated: (school: School) => void;
+  onDataRestored: (nextLearners: Learner[], nextResults: AssessmentResult[]) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
 export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
   open,
   school,
+  learners,
+  results,
   isSuperAdmin,
   onClose,
   onUpdated,
+  onDataRestored,
   onNotify,
 }) => {
   const [name, setName] = useState(school.name);
@@ -29,6 +54,13 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
   const [phone, setPhone] = useState(school.phone);
   const [motto, setMotto] = useState(school.motto);
   const [headTeacher, setHeadTeacher] = useState(school.headTeacher);
+  const [logoDataUrl, setLogoDataUrl] = useState(school.logoDataUrl ?? '');
+  const [academicYear, setAcademicYear] = useState(school.academicYear ?? '');
+  const [closingDate, setClosingDate] = useState(school.closingDate ?? '');
+  const [nextTermDate, setNextTermDate] = useState(school.nextTermDate ?? '');
+  const [gradingScale, setGradingScale] = useState<GradingScale>(school.gradingScale ?? 'ecz');
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -41,6 +73,12 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
 
+  // Backup & Restore state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingBackup, setPendingBackup] = useState<ParsedBackupSummary | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     setName(school.name);
@@ -48,6 +86,12 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
     setPhone(school.phone);
     setMotto(school.motto);
     setHeadTeacher(school.headTeacher);
+    setLogoDataUrl(school.logoDataUrl ?? '');
+    setAcademicYear(school.academicYear ?? '');
+    setClosingDate(school.closingDate ?? '');
+    setNextTermDate(school.nextTermDate ?? '');
+    setGradingScale(school.gradingScale ?? 'ecz');
+    setLogoBusy(false);
     setErrorMsg(null);
     setCopiedLink(false);
     setNewPassword('');
@@ -55,7 +99,87 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
     setPwError(null);
     setPwSuccess(null);
     setShowPw(false);
+    setPendingBackup(null);
+    setBackupError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    if (logoInputRef.current) {
+      logoInputRef.current.value = '';
+    }
   }, [open, school]);
+
+  const handleSelectLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    setLogoBusy(true);
+    try {
+      const compressed = await compressSchoolLogo(file);
+      setLogoDataUrl(compressed);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not process logo image.');
+    } finally {
+      setLogoBusy(false);
+      if (logoInputRef.current) {
+        logoInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleSelectBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setBackupError(null);
+    setPendingBackup(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setBackupError('Backup file is too large (max 10 MB).');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const parsed = parseAndValidateBackupJson(text);
+      setPendingBackup(parsed);
+    } catch (err) {
+      setBackupError(err instanceof Error ? err.message : 'Could not read backup file.');
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingBackup) return;
+    setBackupError(null);
+    setRestoreBusy(true);
+    try {
+      const stats = await restoreSchoolBackup(
+        school.id,
+        learners,
+        results,
+        pendingBackup.backup,
+      );
+      onDataRestored(stats.learners, stats.results);
+      setPendingBackup(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      const totalChanges =
+        stats.learnersCreated +
+        stats.learnersUpdated +
+        stats.resultsCreated +
+        stats.resultsUpdated;
+      if (totalChanges === 0) {
+        onNotify('All learners and marks in this backup are already up to date.', 'info');
+      } else {
+        onNotify(
+          `Restored ${stats.learnersCreated + stats.learnersUpdated} learners and ${stats.resultsCreated + stats.resultsUpdated} results.`,
+          'success',
+        );
+      }
+    } catch (err) {
+      setBackupError(parseFriendlyError(err));
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
 
   const currentUser = auth.currentUser;
   const hasPasswordProvider = Boolean(
@@ -78,6 +202,11 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
         phone,
         motto,
         headTeacher,
+        logoDataUrl,
+        academicYear,
+        closingDate,
+        nextTermDate,
+        gradingScale,
       });
       onUpdated(updated);
       onNotify('School details updated.', 'success');
@@ -176,6 +305,57 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
             </div>
           ) : null}
 
+          {/* School Crest / Logo Upload */}
+          <div className="flex flex-wrap items-center gap-4 pb-3 border-b border-[var(--border)]">
+            <div className="h-16 w-16 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 flex items-center justify-center overflow-hidden shrink-0">
+              {logoDataUrl ? (
+                <img
+                  src={logoDataUrl}
+                  alt="School crest preview"
+                  className="h-full w-full object-contain p-1"
+                />
+              ) : (
+                <ImagePlus className="w-5 h-5 text-[var(--ink-muted)]" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="text-xs font-medium text-[var(--ink-secondary)]">
+                School Crest / Logo
+              </div>
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                Optional PNG or JPEG printed on report cards and PDFs (automatically resized).
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  disabled={logoBusy}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors"
+                >
+                  {logoBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                  <span>{logoDataUrl ? 'Change Logo' : 'Upload Logo'}</span>
+                </button>
+                {logoDataUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setLogoDataUrl('')}
+                    className="inline-flex items-center gap-1 min-h-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove</span>
+                  </button>
+                ) : null}
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => void handleSelectLogo(e)}
+                  className="hidden"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label htmlFor="detail-name" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
@@ -261,6 +441,69 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
                 className="w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2 text-sm text-[var(--ink-muted)] cursor-not-allowed"
               />
             </div>
+
+            <div>
+              <label htmlFor="detail-year" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
+                Academic Year
+              </label>
+              <input
+                id="detail-year"
+                type="text"
+                maxLength={LIMITS.ACADEMIC_YEAR_MAX}
+                value={academicYear}
+                onChange={(e) => setAcademicYear(e.target.value)}
+                placeholder="e.g. 2027"
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="detail-scale" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
+                Grading Scale
+              </label>
+              <select
+                id="detail-scale"
+                value={gradingScale}
+                onChange={(e) => setGradingScale(e.target.value as GradingScale)}
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+              >
+                {GRADING_SCALES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="detail-closing" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
+                Term Closing Date
+              </label>
+              <input
+                id="detail-closing"
+                type="text"
+                maxLength={LIMITS.DATE_LABEL_MAX}
+                value={closingDate}
+                onChange={(e) => setClosingDate(e.target.value)}
+                placeholder="e.g. 11 April 2027"
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="detail-next-term" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
+                Next Term Opens
+              </label>
+              <input
+                id="detail-next-term"
+                type="text"
+                maxLength={LIMITS.DATE_LABEL_MAX}
+                value={nextTermDate}
+                onChange={(e) => setNextTermDate(e.target.value)}
+                placeholder="e.g. 5 May 2027"
+                className="w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -277,6 +520,113 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
             </button>
           </div>
         </form>
+
+        {/* Backups & Restore */}
+        <section className="border-t border-[var(--border)] pt-5 space-y-3.5">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--ink)]">Backups &amp; Restore</h3>
+            <p className="mt-0.5 text-xs text-[var(--ink-muted)] leading-relaxed">
+              Save a copy of your {learners.length} learner{learners.length === 1 ? '' : 's'} and {results.length} result{results.length === 1 ? '' : 's'} to Google Drive, a flash drive, or your computer.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                exportSchoolBackupJson(school, learners, results);
+                onNotify('JSON backup downloaded.', 'success');
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Backup (JSON)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                exportSchoolBackupCsv(school, learners, results);
+                onNotify('CSV marks spreadsheet downloaded.', 'success');
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Export CSV (Excel)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={restoreBusy}
+              className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Restore Backup</span>
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => void handleSelectBackupFile(e)}
+              className="hidden"
+            />
+          </div>
+
+          {backupError ? (
+            <div role="alert" className="rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
+              {backupError}
+            </div>
+          ) : null}
+
+          {pendingBackup ? (
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3.5 space-y-2.5 text-xs">
+              <div className="text-[var(--ink)] leading-relaxed">
+                Ready to merge <strong>{pendingBackup.backup.learners.length}</strong> learner{pendingBackup.backup.learners.length === 1 ? '' : 's'} and{' '}
+                <strong>{pendingBackup.backup.results.length}</strong> result{pendingBackup.backup.results.length === 1 ? '' : 's'} from{' '}
+                <strong>{pendingBackup.backup.school.name}</strong>
+                {pendingBackup.backup.exportedAt
+                  ? ` (${new Date(pendingBackup.backup.exportedAt).toLocaleDateString()})`
+                  : ''}
+                . Existing records not in the backup are kept intact.
+              </div>
+              {pendingBackup.backup.school.id && pendingBackup.backup.school.id !== school.id ? (
+                <div className="text-[var(--warning)]">
+                  Note: This backup was exported from a different school record ({pendingBackup.backup.school.name}). Restoring will import its learners and marks into <strong>{school.name}</strong>.
+                </div>
+              ) : null}
+              {pendingBackup.skippedResults > 0 ? (
+                <div className="text-[var(--ink-muted)]">
+                  {pendingBackup.skippedResults} invalid or orphaned result{pendingBackup.skippedResults === 1 ? '' : 's'} will be skipped.
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmRestore()}
+                  disabled={restoreBusy}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors"
+                >
+                  {restoreBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                  <span>Confirm Restore</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingBackup(null);
+                    setBackupError(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  disabled={restoreBusy}
+                  className="min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </section>
 
         {canChangeOwnPassword ? (
           <form onSubmit={handleChangePassword} className="border-t border-[var(--border)] pt-5 space-y-3.5">

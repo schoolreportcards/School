@@ -82,7 +82,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'name', 'location', 'phone', 'motto', 'headTeacher',
-          'adminEmail', 'linkedUid', 'createdAt', 'updatedAt'
+          'adminEmail', 'linkedUid', 'logoDataUrl', 'academicYear',
+          'closingDate', 'nextTermDate', 'gradingScale',
+          'createdAt', 'updatedAt'
         ])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.location is string && data.location.size() <= 160
@@ -91,17 +93,29 @@ service cloud.firestore {
         && data.headTeacher is string && data.headTeacher.size() <= 100
         && isValidSchoolEmail(data.adminEmail)
         && isValidLinkedUid(data.linkedUid)
+        && (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 60000))
+        && (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 20))
+        && (!('closingDate' in data) || (data.closingDate is string && data.closingDate.size() <= 40))
+        && (!('nextTermDate' in data) || (data.nextTermDate is string && data.nextTermDate.size() <= 40))
+        && (!('gradingScale' in data) || (data.gradingScale is string && data.gradingScale in ['ecz', 'letter', 'percentage']))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidLearner(data, schoolId) {
       return data.keys().hasAll(['schoolId', 'name', 'grade', 'notes', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['schoolId', 'name', 'grade', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'schoolId', 'name', 'grade', 'notes',
+          'daysPresent', 'totalDays', 'conduct',
+          'createdAt', 'updatedAt'
+        ])
         && data.schoolId is string && data.schoolId == schoolId && isValidId(data.schoolId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 60
         && data.notes is string && data.notes.size() <= 1000
+        && (!('daysPresent' in data) || (data.daysPresent is number && data.daysPresent >= 0 && data.daysPresent <= 366))
+        && (!('totalDays' in data) || (data.totalDays is number && data.totalDays >= 0 && data.totalDays <= 366))
+        && (!('conduct' in data) || (data.conduct is string && data.conduct.size() <= 40))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -157,10 +171,14 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'location', 'phone', 'motto', 'headTeacher', 'adminEmail', 'linkedUid', 'updatedAt'
+            'name', 'location', 'phone', 'motto', 'headTeacher',
+            'adminEmail', 'linkedUid', 'logoDataUrl', 'academicYear',
+            'closingDate', 'nextTermDate', 'gradingScale', 'updatedAt'
           ]))
           || (isSchoolOwnerData(existing()) && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'location', 'phone', 'motto', 'headTeacher', 'updatedAt'
+            'name', 'location', 'phone', 'motto', 'headTeacher',
+            'logoDataUrl', 'academicYear', 'closingDate', 'nextTermDate',
+            'gradingScale', 'updatedAt'
           ]))
         );
 
@@ -195,7 +213,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'grade', 'notes', 'updatedAt'
+            'name', 'grade', 'notes', 'daysPresent', 'totalDays', 'conduct', 'updatedAt'
           ])
           && isSchoolMember(schoolId);
 

@@ -1,4 +1,4 @@
-import type { AcademicTerm } from './constants';
+import type { AcademicTerm, GradingScale } from './constants';
 
 export interface School {
   id: string;
@@ -9,6 +9,11 @@ export interface School {
   headTeacher: string;
   adminEmail: string;
   linkedUid: string;
+  logoDataUrl?: string;
+  academicYear?: string;
+  closingDate?: string;
+  nextTermDate?: string;
+  gradingScale?: GradingScale;
   createdAt?: number | null;
   updatedAt?: number | null;
 }
@@ -19,6 +24,9 @@ export interface Learner {
   name: string;
   grade: string;
   notes: string;
+  daysPresent?: number | null;
+  totalDays?: number | null;
+  conduct?: string;
   createdAt?: number | null;
   updatedAt?: number | null;
 }

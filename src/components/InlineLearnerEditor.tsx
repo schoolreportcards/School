@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Loader2, Pencil, X } from 'lucide-react';
-import { calculatePercentage, computeGradeLabel, LIMITS } from '../lib/constants';
+import {
+  calculatePercentage,
+  computeGradeLabel,
+  CONDUCT_OPTIONS,
+  type GradingScale,
+  LIMITS,
+  QUICK_COMMENT_TEMPLATES,
+} from '../lib/constants';
 import { parseFriendlyError } from '../lib/firebase';
 import {
   deleteAssessmentResult,
@@ -13,6 +20,7 @@ import { ConfirmButton } from './ConfirmButton';
 interface InlineLearnerEditorProps {
   learner: Learner;
   results: AssessmentResult[];
+  gradingScale?: GradingScale;
   onLearnerUpdated: (updated: Learner) => void;
   onResultUpdated: (updated: AssessmentResult) => void;
   onResultDeleted: (resultId: string) => void;
@@ -22,12 +30,20 @@ interface InlineLearnerEditorProps {
 export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
   learner,
   results,
+  gradingScale = 'ecz',
   onLearnerUpdated,
   onResultUpdated,
   onResultDeleted,
   onNotify,
 }) => {
   const [notesDraft, setNotesDraft] = useState(learner.notes);
+  const [daysPresentDraft, setDaysPresentDraft] = useState(
+    learner.daysPresent !== null && learner.daysPresent !== undefined ? String(learner.daysPresent) : '',
+  );
+  const [totalDaysDraft, setTotalDaysDraft] = useState(
+    learner.totalDays !== null && learner.totalDays !== undefined ? String(learner.totalDays) : '',
+  );
+  const [conductDraft, setConductDraft] = useState(learner.conduct ?? '');
   const [savingNotes, setSavingNotes] = useState(false);
 
   const [editingResultId, setEditingResultId] = useState<string | null>(null);
@@ -41,21 +57,69 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
 
   useEffect(() => {
     setNotesDraft(learner.notes);
-  }, [learner.id, learner.notes]);
+    setDaysPresentDraft(
+      learner.daysPresent !== null && learner.daysPresent !== undefined ? String(learner.daysPresent) : '',
+    );
+    setTotalDaysDraft(
+      learner.totalDays !== null && learner.totalDays !== undefined ? String(learner.totalDays) : '',
+    );
+    setConductDraft(learner.conduct ?? '');
+  }, [learner.id, learner.notes, learner.daysPresent, learner.totalDays, learner.conduct]);
 
-  const notesDirty = notesDraft.trim() !== learner.notes.trim();
+  const savedPresentStr =
+    learner.daysPresent !== null && learner.daysPresent !== undefined ? String(learner.daysPresent) : '';
+  const savedTotalStr =
+    learner.totalDays !== null && learner.totalDays !== undefined ? String(learner.totalDays) : '';
 
-  const handleSaveNotes = async () => {
+  const detailsDirty =
+    notesDraft.trim() !== learner.notes.trim() ||
+    daysPresentDraft.trim() !== savedPresentStr ||
+    totalDaysDraft.trim() !== savedTotalStr ||
+    conductDraft.trim() !== (learner.conduct ?? '').trim();
+
+  const handleSaveDetails = async () => {
+    const rawPresent = daysPresentDraft.trim();
+    const rawTotal = totalDaysDraft.trim();
+    const parsedPresent = rawPresent === '' ? null : Math.round(Number(rawPresent));
+    const parsedTotal = rawTotal === '' ? null : Math.round(Number(rawTotal));
+
+    if (parsedPresent !== null && (!Number.isFinite(parsedPresent) || parsedPresent < 0 || parsedPresent > LIMITS.DAYS_MAX)) {
+      onNotify(`Days present must be between 0 and ${LIMITS.DAYS_MAX}.`, 'error');
+      return;
+    }
+    if (parsedTotal !== null && (!Number.isFinite(parsedTotal) || parsedTotal < 0 || parsedTotal > LIMITS.DAYS_MAX)) {
+      onNotify(`Total school days must be between 0 and ${LIMITS.DAYS_MAX}.`, 'error');
+      return;
+    }
+    if (parsedPresent !== null && parsedTotal !== null && parsedTotal > 0 && parsedPresent > parsedTotal) {
+      onNotify('Days present cannot be greater than total school days.', 'error');
+      return;
+    }
+
     setSavingNotes(true);
     try {
-      const updated = await updateLearnerDetails(learner, { notes: notesDraft });
+      const updated = await updateLearnerDetails(learner, {
+        notes: notesDraft,
+        daysPresent: parsedPresent,
+        totalDays: parsedTotal,
+        conduct: conductDraft,
+      });
       onLearnerUpdated(updated);
-      onNotify('General comment saved.', 'success');
+      onNotify('Comment, attendance, and conduct saved.', 'success');
     } catch (err) {
       onNotify(parseFriendlyError(err), 'error');
     } finally {
       setSavingNotes(false);
     }
+  };
+
+  const applyTemplate = (templateText: string) => {
+    setNotesDraft((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed) return templateText.slice(0, LIMITS.NOTES_MAX);
+      if (trimmed.includes(templateText)) return prev;
+      return `${trimmed} ${templateText}`.slice(0, LIMITS.NOTES_MAX);
+    });
   };
 
   const startEditResult = (result: AssessmentResult) => {
@@ -98,7 +162,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
         title: rTitle,
         score: scoreNum,
         maxScore: maxNum,
-        gradeLabel: rGrade.trim() || computeGradeLabel(calculatePercentage(scoreNum, maxNum)),
+        gradeLabel: rGrade.trim() || computeGradeLabel(calculatePercentage(scoreNum, maxNum), gradingScale),
         feedback: rFeedback,
       });
       onResultUpdated(updated);
@@ -126,7 +190,72 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
 
   return (
     <div className="no-print space-y-5">
-      {/* General Comment */}
+      {/* Attendance & Conduct */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label
+            htmlFor={`present-${learner.id}`}
+            className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
+          >
+            Days Present
+          </label>
+          <input
+            id={`present-${learner.id}`}
+            type="number"
+            min={0}
+            max={LIMITS.DAYS_MAX}
+            step={1}
+            value={daysPresentDraft}
+            onChange={(e) => setDaysPresentDraft(e.target.value)}
+            placeholder="e.g. 62"
+            className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-mono-num text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor={`total-days-${learner.id}`}
+            className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
+          >
+            Total School Days
+          </label>
+          <input
+            id={`total-days-${learner.id}`}
+            type="number"
+            min={0}
+            max={LIMITS.DAYS_MAX}
+            step={1}
+            value={totalDaysDraft}
+            onChange={(e) => setTotalDaysDraft(e.target.value)}
+            placeholder="e.g. 65"
+            className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-mono-num text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor={`conduct-${learner.id}`}
+            className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
+          >
+            Conduct / Behaviour
+          </label>
+          <select
+            id={`conduct-${learner.id}`}
+            value={conductDraft}
+            onChange={(e) => setConductDraft(e.target.value)}
+            className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+          >
+            <option value="">Not specified</option>
+            {CONDUCT_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* General Comment + Quick Templates */}
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
           <label
@@ -139,6 +268,19 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
             {notesDraft.length}/{LIMITS.NOTES_MAX}
           </span>
         </div>
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-[var(--ink-muted)] mr-0.5">Quick insert:</span>
+          {QUICK_COMMENT_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.label}
+              type="button"
+              onClick={() => applyTemplate(tpl.text)}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] font-medium text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:text-[var(--ink)] transition-colors"
+            >
+              {tpl.label}
+            </button>
+          ))}
+        </div>
         <textarea
           id={`notes-${learner.id}`}
           rows={2}
@@ -149,10 +291,15 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
           className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none leading-relaxed"
         />
         <div className="mt-2 flex items-center justify-end gap-2">
-          {notesDirty ? (
+          {detailsDirty ? (
             <button
               type="button"
-              onClick={() => setNotesDraft(learner.notes)}
+              onClick={() => {
+                setNotesDraft(learner.notes);
+                setDaysPresentDraft(savedPresentStr);
+                setTotalDaysDraft(savedTotalStr);
+                setConductDraft(learner.conduct ?? '');
+              }}
               className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
             >
               Revert
@@ -160,12 +307,12 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
           ) : null}
           <button
             type="button"
-            onClick={() => void handleSaveNotes()}
-            disabled={!notesDirty || savingNotes}
+            onClick={() => void handleSaveDetails()}
+            disabled={!detailsDirty || savingNotes}
             className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors"
           >
             {savingNotes ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-            <span>Save Comment</span>
+            <span>Save Details</span>
           </button>
         </div>
       </div>
@@ -221,7 +368,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
                             const sn = Number(val);
                             const mn = Number(rMax);
                             if (Number.isFinite(sn) && Number.isFinite(mn) && mn > 0 && sn >= 0 && sn <= mn) {
-                              setRGrade(computeGradeLabel(calculatePercentage(sn, mn)));
+                              setRGrade(computeGradeLabel(calculatePercentage(sn, mn), gradingScale));
                             }
                           }}
                           className="w-full min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-mono-num text-[var(--ink)]"
@@ -240,7 +387,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
                             const sn = Number(rScore);
                             const mn = Number(val);
                             if (Number.isFinite(sn) && Number.isFinite(mn) && mn > 0 && sn >= 0 && sn <= mn) {
-                              setRGrade(computeGradeLabel(calculatePercentage(sn, mn)));
+                              setRGrade(computeGradeLabel(calculatePercentage(sn, mn), gradingScale));
                             }
                           }}
                           className="w-full min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-mono-num text-[var(--ink)]"

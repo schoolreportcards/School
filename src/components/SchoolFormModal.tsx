@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, KeyRound, Loader2, RefreshCw, Send } from 'lucide-react';
 import {
   buildSchoolLink,
@@ -45,6 +45,13 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (errorMsg) {
+      errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [errorMsg]);
 
   useEffect(() => {
     if (!open) return;
@@ -150,10 +157,7 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
     setSaving(true);
     try {
       if (mode === 'create') {
-        let linkedUid = '';
-        if (password) {
-          linkedUid = await createSchoolAuthAccount(cleanEmail, password);
-        }
+        // Create the Firestore school record FIRST so a rules/permission error never leaves an orphan Auth account.
         const created = await createSchoolRecord({
           name: cleanName,
           location,
@@ -161,15 +165,25 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
           motto,
           headTeacher,
           adminEmail: cleanEmail,
-          linkedUid,
+          linkedUid: '',
         });
         onSaved(created, true);
-        onNotify(
-          linkedUid
-            ? `${created.name} created with active email & password login.`
-            : `${created.name} created. You can set a login password anytime.`,
-          'success',
-        );
+
+        if (password) {
+          try {
+            const linkedUid = await createSchoolAuthAccount(cleanEmail, password);
+            const linked = await updateSchoolLinkedUid(created, linkedUid);
+            onSaved(linked, false);
+            onNotify(`${created.name} created with active email & password login.`, 'success');
+          } catch (authErr) {
+            onNotify(
+              `${created.name} was added, but password login could not be activated: ${parseFriendlyError(authErr)} You can retry via Set Password.`,
+              'error',
+            );
+          }
+        } else {
+          onNotify(`${created.name} created. You can set a login password anytime.`, 'success');
+        }
         onClose();
       } else if (school) {
         let linkedUid = school.linkedUid;
@@ -246,6 +260,7 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
       <form id="school-form" onSubmit={handleSubmit} className="space-y-4">
         {errorMsg ? (
           <div
+            ref={errorRef}
             role="alert"
             className="rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3.5 py-2.5 text-sm text-[var(--danger)] leading-snug"
           >
