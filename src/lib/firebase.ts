@@ -10,25 +10,20 @@ import {
   type Auth,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
 
-export const firebaseConfig = {
-  apiKey: 'AIzaSyA-OsortEKZpy59lXnKoduxrEFK5quqkh8',
-  authDomain: 'school-report-card-e8d42.firebaseapp.com',
-  projectId: 'school-report-card-e8d42',
-  storageBucket: 'school-report-card-e8d42.firebasestorage.app',
-  messagingSenderId: '417281401943',
-  appId: '1:417281401943:web:27feeca59eb3fc9dec2f12',
-  measurementId: 'G-RB7WLFZ2JT',
-};
+export { firebaseConfig };
 
 export const app: FirebaseApp = initializeApp(firebaseConfig);
 function createDbInstance(): Firestore {
   try {
-    return initializeFirestore(app, {
-      experimentalForceLongPolling: true,
-    });
+    return initializeFirestore(
+      app,
+      { experimentalForceLongPolling: true },
+      firebaseConfig.firestoreDatabaseId,
+    );
   } catch {
-    return getFirestore(app);
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
   }
 }
 export const db: Firestore = createDbInstance();
@@ -116,7 +111,7 @@ export function parseFriendlyError(error: unknown): string {
     if (parsed && typeof parsed.error === 'string') {
       const inner = parsed.error.toLowerCase();
       if (inner.includes('permission') || inner.includes('insufficient')) {
-        return 'Permission denied by Firestore security rules. Make sure you are signed in with a verified developer email and that you published the latest firestore.rules in Firebase Console (school-report-card-e8d42).';
+        return `Permission denied by Firestore security rules. Make sure you are signed in with a verified developer email and that firestore.rules is deployed to ${firebaseConfig.projectId}.`;
       }
       if (inner.includes('quota')) {
         return 'Daily Firestore quota exceeded. Quota resets at midnight Pacific time.';
@@ -162,7 +157,7 @@ export function parseFriendlyError(error: unknown): string {
     return 'Network request failed. Check your internet connection and try again.';
   }
   if (lower.includes('permission') || lower.includes('insufficient')) {
-    return 'Missing or insufficient Firestore permissions. Ensure firestore.rules is deployed to school-report-card-e8d42.';
+    return `Missing or insufficient Firestore permissions. Ensure firestore.rules is deployed to ${firebaseConfig.projectId}.`;
   }
   return raw;
 }

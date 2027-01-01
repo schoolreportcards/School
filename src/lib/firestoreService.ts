@@ -23,7 +23,7 @@ import {
   sanitizeText,
 } from './constants';
 import type { SchoolBackupFile } from './backup';
-import { auth, db, handleFirestoreError, OperationType, withTimeout } from './firebase';
+import { auth, db, firebaseConfig, handleFirestoreError, OperationType, withTimeout } from './firebase';
 import type { AssessmentResult, Learner, School } from './types';
 
 const MAX_BATCH_OPS = 450;
@@ -179,7 +179,7 @@ export async function createSchoolRecord(input: SchoolInput): Promise<School> {
     await withTimeout(
       setDoc(ref, payload),
       15000,
-      'Could not reach Firestore (timed out after 15 seconds). Check your internet connection, confirm the Firestore (default) database exists in project school-report-card-e8d42, and confirm firestore.rules is published.',
+      `Could not reach Firestore (timed out after 15 seconds). Check your internet connection and verify database ${firebaseConfig.firestoreDatabaseId} in project ${firebaseConfig.projectId}.`,
     );
     const now = Date.now();
     return {
