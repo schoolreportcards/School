@@ -56,6 +56,8 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setErrorMsg(null);
+    setSaving(false);
+    setResetBusy(false);
     setPassword('');
     setShowPassword(false);
     setCopiedLink(false);
