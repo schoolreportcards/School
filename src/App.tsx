@@ -218,13 +218,16 @@ function SchoolReportCardApp() {
 
   // Sync localStorage cache whenever admin updates schools list
   const handleSchoolsChange = useCallback(
-    (next: School[]) => {
-      setSchools(next);
-      if (user) {
-        const now = Date.now();
-        setSchoolsSyncedAt(now);
-        writeCache(user.uid, 'admin-schools', { schools: next, cachedAt: now });
-      }
+    (nextOrUpdater: School[] | ((prev: School[]) => School[])) => {
+      setSchools((prev) => {
+        const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+        if (user) {
+          const now = Date.now();
+          setSchoolsSyncedAt(now);
+          writeCache(user.uid, 'admin-schools', { schools: next, cachedAt: now });
+        }
+        return next;
+      });
     },
     [user],
   );

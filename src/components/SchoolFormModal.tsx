@@ -157,7 +157,8 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
     setSaving(true);
     try {
       if (mode === 'create') {
-        // Create the Firestore school record FIRST so a rules/permission error never leaves an orphan Auth account.
+        // Save the school record first so no orphan Auth account is created on rules errors,
+        // then close immediately while the optional password login finishes in the background.
         const created = await createSchoolRecord({
           name: cleanName,
           location,
@@ -168,23 +169,26 @@ export const SchoolFormModal: React.FC<SchoolFormModalProps> = ({
           linkedUid: '',
         });
         onSaved(created, true);
+        onClose();
 
         if (password) {
-          try {
-            const linkedUid = await createSchoolAuthAccount(cleanEmail, password);
-            const linked = await updateSchoolLinkedUid(created, linkedUid);
-            onSaved(linked, false);
-            onNotify(`${created.name} created with active email & password login.`, 'success');
-          } catch (authErr) {
-            onNotify(
-              `${created.name} was added, but password login could not be activated: ${parseFriendlyError(authErr)} You can retry via Set Password.`,
-              'error',
-            );
-          }
+          onNotify(`${created.name} added — activating password login...`, 'info');
+          void (async () => {
+            try {
+              const linkedUid = await createSchoolAuthAccount(cleanEmail, password);
+              const linked = await updateSchoolLinkedUid(created, linkedUid);
+              onSaved(linked, false);
+              onNotify(`${created.name} login password activated.`, 'success');
+            } catch (authErr) {
+              onNotify(
+                `${created.name} was added, but password login failed: ${parseFriendlyError(authErr)} Retry via Set Password.`,
+                'error',
+              );
+            }
+          })();
         } else {
           onNotify(`${created.name} created. You can set a login password anytime.`, 'success');
         }
-        onClose();
       } else if (school) {
         let linkedUid = school.linkedUid;
         if (password && !linkedUid) {

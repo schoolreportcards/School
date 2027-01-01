@@ -30,7 +30,7 @@ interface SuperAdminViewProps {
   onRefresh: () => Promise<void>;
   onSignOut: () => void;
   onOpenSchool: (school: School) => void;
-  onSchoolsChange: (next: School[]) => void;
+  onSchoolsChange: (next: School[] | ((prev: School[]) => School[])) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -87,11 +87,16 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
   };
 
   const handleSavedSchool = (saved: School, isNew: boolean) => {
-    const next = isNew
-      ? [...schools, saved]
-      : schools.map((item) => (item.id === saved.id ? saved : item));
-    next.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-    onSchoolsChange(next);
+    onSchoolsChange((prev) => {
+      const exists = prev.some((item) => item.id === saved.id);
+      const next =
+        isNew && !exists
+          ? [...prev, saved]
+          : exists
+            ? prev.map((item) => (item.id === saved.id ? saved : item))
+            : [...prev, saved];
+      return [...next].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    });
   };
 
   const handleDeleteSchool = async (school: School) => {

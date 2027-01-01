@@ -1,10 +1,13 @@
-import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
+import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  initializeAuth,
+  inMemoryPersistence,
   sendPasswordResetEmail,
   signOut as firebaseSignOut,
+  type Auth,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 
@@ -151,23 +154,37 @@ export async function testConnection(): Promise<void> {
   }
 }
 
+const PROVISIONER_APP_NAME = 'school-provisioner';
+let provisionerAuth: Auth | null = null;
+
+function getProvisionerAuth(): Auth {
+  if (provisionerAuth) return provisionerAuth;
+  const existing = getApps().find((a) => a.name === PROVISIONER_APP_NAME);
+  const secondaryApp = existing ?? initializeApp(firebaseConfig, PROVISIONER_APP_NAME);
+  try {
+    provisionerAuth = initializeAuth(secondaryApp, { persistence: inMemoryPersistence });
+  } catch {
+    provisionerAuth = getAuth(secondaryApp);
+  }
+  return provisionerAuth;
+}
+
 /**
- * Creates a Firebase Auth Email/Password user using an isolated secondary app instance
- * so the currently signed-in Super Admin is NEVER signed out.
+ * Creates a Firebase Auth Email/Password user using a reusable in-memory secondary app
+ * so the currently signed-in Super Admin is NEVER signed out and provisioning stays fast.
  * Never persists plaintext passwords anywhere in Firestore.
  */
 export async function createSchoolAuthAccount(email: string, password: string): Promise<string> {
-  const secondaryName = `school-provision-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const secondaryApp = initializeApp(firebaseConfig, secondaryName);
-  const secondaryAuth = getAuth(secondaryApp);
-  try {
-    const credential = await createUserWithEmailAndPassword(secondaryAuth, email.trim().toLowerCase(), password);
-    const uid = credential.user.uid;
-    await firebaseSignOut(secondaryAuth).catch(() => undefined);
-    return uid;
-  } finally {
-    await deleteApp(secondaryApp).catch(() => undefined);
-  }
+  const secondaryAuth = getProvisionerAuth();
+  const credential = await createUserWithEmailAndPassword(
+    secondaryAuth,
+    email.trim().toLowerCase(),
+    password,
+  );
+  const uid = credential.user.uid;
+  // Clear secondary in-memory session without blocking return
+  void firebaseSignOut(secondaryAuth).catch(() => undefined);
+  return uid;
 }
 
 export async function triggerPasswordResetEmail(email: string): Promise<void> {
