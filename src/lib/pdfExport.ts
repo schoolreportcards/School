@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { calculatePercentage, formatAssessmentTitleForReport, formatOrdinal } from './constants';
-import { computeTermProgression } from './ranking';
+import { buildSubjectMatrix, computeTermProgression } from './ranking';
 import type { AssessmentResult, RankedLearner, School } from './types';
 
 function safeFileName(value: string): string {
@@ -179,61 +179,182 @@ function drawReportCardPage(
   y += bandHeight + 6;
 
   // Subject Results Table
-  const tableRows = entry.results.map((r) => {
+  const useColumnar = termLabel !== 'All Terms';
+  const formatCell = (r: AssessmentResult | null): string => {
+    if (!r) return '—';
     const pct = calculatePercentage(r.score, r.maxScore);
-    return [
-      r.subject,
-      formatAssessmentTitleForReport(r.title, r.term, termLabel),
-      `${r.score} / ${r.maxScore}`,
-      `${pct.toFixed(1)}%`,
-      r.gradeLabel,
-      r.feedback || '—',
-    ];
-  });
+    if (r.maxScore === 100) return `${pct.toFixed(0)}%`;
+    return `${pct.toFixed(0)}%\n(${r.score}/${r.maxScore})`;
+  };
 
-  autoTable(doc, {
-    startY: y,
-    margin: { left: marginX, right: marginX },
-    head: [['Subject', 'Assessment Title', 'Score', '%', 'Grade', 'Teacher Feedback']],
-    body:
-      tableRows.length > 0
-        ? tableRows
-        : [['No results recorded for the selected filters.', '', '', '', '', '']],
-    theme: 'grid',
-    styles: {
-      font: 'helvetica',
-      fontSize: 8.5,
-      textColor: ink,
-      lineColor: rule,
-      lineWidth: 0.25,
-      cellPadding: 3,
-      valign: 'middle',
-    },
-    headStyles: {
-      fillColor: accent,
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      fontSize: 8,
-    },
-    columnStyles: {
-      0: { cellWidth: 34, fontStyle: 'bold' },
-      1: { cellWidth: 42 },
-      2: { cellWidth: 22, halign: 'right' },
-      3: { cellWidth: 16, halign: 'right' },
-      4: { cellWidth: 18, halign: 'center' },
-      5: { cellWidth: 'auto' },
-    },
-    didParseCell(data) {
-      if (tableRows.length === 0 && data.section === 'body' && data.column.index === 0) {
-        data.cell.colSpan = 6;
-        data.cell.styles.halign = 'center';
-        data.cell.styles.textColor = muted;
-        data.cell.styles.fontStyle = 'italic';
-      }
-    },
-  });
+  let finalTableY = y + 30;
 
-  const finalTableY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 30;
+  if (useColumnar) {
+    const { rows, otherResults } = buildSubjectMatrix(entry.results, school.gradingScale ?? 'ecz');
+    const matrixBody = rows.map((row) => [
+      row.subject,
+      formatCell(row.test1),
+      formatCell(row.midtest),
+      formatCell(row.endOfTerm),
+      `${row.averagePercent.toFixed(1)}%`,
+      row.gradeLabel,
+      row.feedback || '—',
+    ]);
+
+    if (matrixBody.length > 0 || otherResults.length === 0) {
+      autoTable(doc, {
+        startY: y,
+        margin: { left: marginX, right: marginX },
+        head: [['Subject', 'Test 1', 'Midtest', 'End of Term', 'Avg', 'Grade', 'Teacher Feedback']],
+        body:
+          matrixBody.length > 0
+            ? matrixBody
+            : [['No results recorded for the selected filters.', '', '', '', '', '', '']],
+        theme: 'grid',
+        styles: {
+          font: 'helvetica',
+          fontSize: 8.5,
+          textColor: ink,
+          lineColor: rule,
+          lineWidth: 0.25,
+          cellPadding: 3,
+          valign: 'middle',
+        },
+        headStyles: {
+          fillColor: accent,
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: 8,
+          halign: 'center',
+        },
+        columnStyles: {
+          0: { cellWidth: 38, fontStyle: 'bold', halign: 'left' },
+          1: { cellWidth: 19, halign: 'center' },
+          2: { cellWidth: 19, halign: 'center' },
+          3: { cellWidth: 23, halign: 'center' },
+          4: { cellWidth: 18, halign: 'right', fontStyle: 'bold' },
+          5: { cellWidth: 20, halign: 'center' },
+          6: { cellWidth: 'auto', halign: 'left' },
+        },
+        didParseCell(data) {
+          if (data.section === 'head' && (data.column.index === 0 || data.column.index === 6)) {
+            data.cell.styles.halign = 'left';
+          }
+          if (matrixBody.length === 0 && data.section === 'body' && data.column.index === 0) {
+            data.cell.colSpan = 7;
+            data.cell.styles.halign = 'center';
+            data.cell.styles.textColor = muted;
+            data.cell.styles.fontStyle = 'italic';
+          }
+        },
+      });
+      finalTableY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 30;
+    } else {
+      finalTableY = y;
+    }
+
+    if (otherResults.length > 0) {
+      const otherStartY = matrixBody.length > 0 ? finalTableY + 5 : y;
+      const otherRows = otherResults.map((r) => {
+        const pct = calculatePercentage(r.score, r.maxScore);
+        return [
+          r.subject,
+          formatAssessmentTitleForReport(r.title, r.term, termLabel),
+          `${r.score} / ${r.maxScore}`,
+          `${pct.toFixed(1)}%`,
+          r.gradeLabel,
+          r.feedback || '—',
+        ];
+      });
+      autoTable(doc, {
+        startY: otherStartY,
+        margin: { left: marginX, right: marginX },
+        head: [['Subject', 'Other Assessment', 'Score', '%', 'Grade', 'Teacher Feedback']],
+        body: otherRows,
+        theme: 'grid',
+        styles: {
+          font: 'helvetica',
+          fontSize: 8.5,
+          textColor: ink,
+          lineColor: rule,
+          lineWidth: 0.25,
+          cellPadding: 3,
+          valign: 'middle',
+        },
+        headStyles: {
+          fillColor: accent,
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: 8,
+        },
+        columnStyles: {
+          0: { cellWidth: 34, fontStyle: 'bold' },
+          1: { cellWidth: 42 },
+          2: { cellWidth: 22, halign: 'right' },
+          3: { cellWidth: 16, halign: 'right' },
+          4: { cellWidth: 18, halign: 'center' },
+          5: { cellWidth: 'auto' },
+        },
+      });
+      finalTableY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? otherStartY + 24;
+    }
+  } else {
+    const tableRows = entry.results.map((r) => {
+      const pct = calculatePercentage(r.score, r.maxScore);
+      return [
+        r.subject,
+        formatAssessmentTitleForReport(r.title, r.term, termLabel),
+        `${r.score} / ${r.maxScore}`,
+        `${pct.toFixed(1)}%`,
+        r.gradeLabel,
+        r.feedback || '—',
+      ];
+    });
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: marginX, right: marginX },
+      head: [['Subject', 'Assessment Title', 'Score', '%', 'Grade', 'Teacher Feedback']],
+      body:
+        tableRows.length > 0
+          ? tableRows
+          : [['No results recorded for the selected filters.', '', '', '', '', '']],
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 8.5,
+        textColor: ink,
+        lineColor: rule,
+        lineWidth: 0.25,
+        cellPadding: 3,
+        valign: 'middle',
+      },
+      headStyles: {
+        fillColor: accent,
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 8,
+      },
+      columnStyles: {
+        0: { cellWidth: 34, fontStyle: 'bold' },
+        1: { cellWidth: 42 },
+        2: { cellWidth: 22, halign: 'right' },
+        3: { cellWidth: 16, halign: 'right' },
+        4: { cellWidth: 18, halign: 'center' },
+        5: { cellWidth: 'auto' },
+      },
+      didParseCell(data) {
+        if (tableRows.length === 0 && data.section === 'body' && data.column.index === 0) {
+          data.cell.colSpan = 6;
+          data.cell.styles.halign = 'center';
+          data.cell.styles.textColor = muted;
+          data.cell.styles.fontStyle = 'italic';
+        }
+      },
+    });
+    finalTableY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 30;
+  }
+
   let afterY = finalTableY + 8;
 
   // Overall Totals row summary

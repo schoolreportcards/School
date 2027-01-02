@@ -7,7 +7,7 @@ import {
   type GradingScale,
 } from '../lib/constants';
 import { exportLearnerReportCardPdf } from '../lib/pdfExport';
-import { computeTermProgression } from '../lib/ranking';
+import { buildSubjectMatrix, computeTermProgression } from '../lib/ranking';
 import { buildResultSummaryText } from '../lib/shareUtils';
 import type { AssessmentResult, Learner, RankedLearner, School } from '../lib/types';
 import type { ShareChannel } from './ConfirmSendModal';
@@ -75,6 +75,23 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
   const termProgression = computeTermProgression(entry.learner.id, allResults);
   const populatedTerms = termProgression.filter((t) => t.averagePercent !== null);
   const showProgression = populatedTerms.length >= 2;
+  const useColumnar = termLabel !== 'All Terms';
+  const subjectMatrix = useColumnar ? buildSubjectMatrix(entry.results, gradingScale) : null;
+
+  const renderScoreCell = (cell: AssessmentResult | null) => {
+    if (!cell) return <span className="paper-muted text-[var(--ink-muted)]">—</span>;
+    const pct = calculatePercentage(cell.score, cell.maxScore);
+    return (
+      <div className="leading-tight">
+        <div className="font-mono-num text-xs font-medium text-[var(--ink)]">{pct.toFixed(0)}%</div>
+        {cell.maxScore !== 100 ? (
+          <div className="paper-muted font-mono-num text-[10px] text-[var(--ink-muted)]">
+            {cell.score}/{cell.maxScore}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
 
   const shareSummaryText = buildResultSummaryText(school, entry, termLabel, rankedCount);
 
@@ -215,53 +232,147 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
           </div>
 
           {/* Marks Table */}
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-y border-[var(--border)] text-xs font-semibold text-[var(--ink-secondary)]">
-                  <th className="py-2.5 pr-3">Subject</th>
-                  <th className="py-2.5 pr-3">Assessment Title</th>
-                  <th className="py-2.5 pr-3 text-right">Score</th>
-                  <th className="py-2.5 pr-3 text-right">%</th>
-                  <th className="py-2.5 pr-3 text-center">Grade</th>
-                  <th className="py-2.5">Feedback</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {entry.results.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-6 text-center text-xs italic text-[var(--ink-muted)]">
-                      No assessment results recorded for the selected filters.
-                    </td>
-                  </tr>
-                ) : (
-                  entry.results.map((r) => {
-                    const pct = calculatePercentage(r.score, r.maxScore);
-                    return (
-                      <tr key={r.id}>
-                        <td className="py-2.5 pr-3 font-medium text-[var(--ink)]">{r.subject}</td>
-                        <td className="py-2.5 pr-3 text-xs text-[var(--ink-secondary)]">
-                          {formatAssessmentTitleForReport(r.title, r.term, termLabel)}
-                        </td>
-                        <td className="py-2.5 pr-3 text-right font-mono-num text-xs whitespace-nowrap">
-                          {r.score} / {r.maxScore}
-                        </td>
-                        <td className="py-2.5 pr-3 text-right font-mono-num font-medium whitespace-nowrap">
-                          {pct.toFixed(1)}%
-                        </td>
-                        <td className="py-2.5 pr-3 text-center text-xs font-medium whitespace-nowrap">
-                          {r.gradeLabel}
-                        </td>
-                        <td className="py-2.5 text-xs text-[var(--ink-secondary)]">
-                          {r.feedback || '—'}
-                        </td>
+          {useColumnar && subjectMatrix ? (
+            <div className="mt-5 space-y-4">
+              {subjectMatrix.rows.length > 0 || subjectMatrix.otherResults.length === 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-y border-[var(--border)] text-xs font-semibold text-[var(--ink-secondary)]">
+                        <th className="py-2.5 pr-3">Subject</th>
+                        <th className="py-2.5 px-2 text-center whitespace-nowrap">Test 1</th>
+                        <th className="py-2.5 px-2 text-center whitespace-nowrap">Midtest</th>
+                        <th className="py-2.5 px-2 text-center whitespace-nowrap">End of Term</th>
+                        <th className="py-2.5 px-2 text-right whitespace-nowrap">Avg</th>
+                        <th className="py-2.5 px-2 text-center whitespace-nowrap">Grade</th>
+                        <th className="py-2.5 pl-2">Feedback</th>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {subjectMatrix.rows.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-6 text-center text-xs italic text-[var(--ink-muted)]">
+                            No assessment results recorded for the selected filters.
+                          </td>
+                        </tr>
+                      ) : (
+                        subjectMatrix.rows.map((row) => (
+                          <tr key={row.subject}>
+                            <td className="py-2.5 pr-3 font-medium text-[var(--ink)]">{row.subject}</td>
+                            <td className="py-2.5 px-2 text-center">{renderScoreCell(row.test1)}</td>
+                            <td className="py-2.5 px-2 text-center">{renderScoreCell(row.midtest)}</td>
+                            <td className="py-2.5 px-2 text-center">{renderScoreCell(row.endOfTerm)}</td>
+                            <td className="py-2.5 px-2 text-right font-mono-num font-semibold whitespace-nowrap">
+                              {row.averagePercent.toFixed(1)}%
+                            </td>
+                            <td className="py-2.5 px-2 text-center text-xs font-medium whitespace-nowrap">
+                              {row.gradeLabel}
+                            </td>
+                            <td className="py-2.5 pl-2 text-xs text-[var(--ink-secondary)]">
+                              {row.feedback || '—'}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+
+              {subjectMatrix.otherResults.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <div className="paper-muted text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)] mb-1">
+                    Other Assessments
+                  </div>
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-y border-[var(--border)] text-xs font-semibold text-[var(--ink-secondary)]">
+                        <th className="py-2 pr-3">Subject</th>
+                        <th className="py-2 pr-3">Assessment Title</th>
+                        <th className="py-2 pr-3 text-right">Score</th>
+                        <th className="py-2 pr-3 text-right">%</th>
+                        <th className="py-2 pr-3 text-center">Grade</th>
+                        <th className="py-2">Feedback</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {subjectMatrix.otherResults.map((r) => {
+                        const pct = calculatePercentage(r.score, r.maxScore);
+                        return (
+                          <tr key={r.id}>
+                            <td className="py-2 pr-3 font-medium text-[var(--ink)]">{r.subject}</td>
+                            <td className="py-2 pr-3 text-xs text-[var(--ink-secondary)]">
+                              {formatAssessmentTitleForReport(r.title, r.term, termLabel)}
+                            </td>
+                            <td className="py-2 pr-3 text-right font-mono-num text-xs whitespace-nowrap">
+                              {r.score} / {r.maxScore}
+                            </td>
+                            <td className="py-2 pr-3 text-right font-mono-num font-medium whitespace-nowrap">
+                              {pct.toFixed(1)}%
+                            </td>
+                            <td className="py-2 pr-3 text-center text-xs font-medium whitespace-nowrap">
+                              {r.gradeLabel}
+                            </td>
+                            <td className="py-2 text-xs text-[var(--ink-secondary)]">
+                              {r.feedback || '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-y border-[var(--border)] text-xs font-semibold text-[var(--ink-secondary)]">
+                    <th className="py-2.5 pr-3">Subject</th>
+                    <th className="py-2.5 pr-3">Assessment Title</th>
+                    <th className="py-2.5 pr-3 text-right">Score</th>
+                    <th className="py-2.5 pr-3 text-right">%</th>
+                    <th className="py-2.5 pr-3 text-center">Grade</th>
+                    <th className="py-2.5">Feedback</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {entry.results.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-xs italic text-[var(--ink-muted)]">
+                        No assessment results recorded for the selected filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    entry.results.map((r) => {
+                      const pct = calculatePercentage(r.score, r.maxScore);
+                      return (
+                        <tr key={r.id}>
+                          <td className="py-2.5 pr-3 font-medium text-[var(--ink)]">{r.subject}</td>
+                          <td className="py-2.5 pr-3 text-xs text-[var(--ink-secondary)]">
+                            {formatAssessmentTitleForReport(r.title, r.term, termLabel)}
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono-num text-xs whitespace-nowrap">
+                            {r.score} / {r.maxScore}
+                          </td>
+                          <td className="py-2.5 pr-3 text-right font-mono-num font-medium whitespace-nowrap">
+                            {pct.toFixed(1)}%
+                          </td>
+                          <td className="py-2.5 pr-3 text-center text-xs font-medium whitespace-nowrap">
+                            {r.gradeLabel}
+                          </td>
+                          <td className="py-2.5 text-xs text-[var(--ink-secondary)]">
+                            {r.feedback || '—'}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {entry.results.length > 0 ? (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-secondary)] border-t border-[var(--border)] pt-3 font-mono-num">

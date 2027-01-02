@@ -3,6 +3,7 @@ import {
   type AcademicTerm,
   calculatePercentage,
   computeGradeLabel,
+  formatAssessmentTitleForReport,
   type GradingScale,
   type TermFilter,
 } from './constants';
@@ -173,4 +174,106 @@ export function computeTermProgression(
       ) / 10;
     return { term, averagePercent: avg, count: items.length };
   });
+}
+
+export interface SubjectMatrixRow {
+  subject: string;
+  test1: AssessmentResult | null;
+  midtest: AssessmentResult | null;
+  endOfTerm: AssessmentResult | null;
+  averagePercent: number;
+  gradeLabel: string;
+  feedback: string;
+}
+
+export interface SubjectMatrixResult {
+  rows: SubjectMatrixRow[];
+  otherResults: AssessmentResult[];
+}
+
+function pickLatest(a: AssessmentResult | null, b: AssessmentResult): AssessmentResult {
+  if (!a) return b;
+  return (b.updatedAt ?? 0) >= (a.updatedAt ?? 0) ? b : a;
+}
+
+/**
+ * Groups a single term's assessment results into one row per subject with separate
+ * columns for Test 1, Midtest, and End of Term. Custom/other titles are returned separately
+ * so no recorded marks are ever hidden.
+ */
+export function buildSubjectMatrix(
+  results: AssessmentResult[],
+  scale: GradingScale = 'ecz',
+): SubjectMatrixResult {
+  const bySubject = new Map<
+    string,
+    {
+      subject: string;
+      test1: AssessmentResult | null;
+      midtest: AssessmentResult | null;
+      endOfTerm: AssessmentResult | null;
+    }
+  >();
+  const otherResults: AssessmentResult[] = [];
+
+  for (const r of results) {
+    const label = formatAssessmentTitleForReport(r.title, r.term, r.term);
+    let slot: 'test1' | 'midtest' | 'endOfTerm' | null = null;
+    if (label === 'Test 1') slot = 'test1';
+    else if (label === 'Midtest') slot = 'midtest';
+    else if (label === 'End of Term') slot = 'endOfTerm';
+
+    if (!slot) {
+      otherResults.push(r);
+      continue;
+    }
+
+    const key = r.subject.trim().toLowerCase();
+    const row = bySubject.get(key) ?? {
+      subject: r.subject,
+      test1: null,
+      midtest: null,
+      endOfTerm: null,
+    };
+    row[slot] = pickLatest(row[slot], r);
+    bySubject.set(key, row);
+  }
+
+  const rows: SubjectMatrixRow[] = Array.from(bySubject.values())
+    .map((item) => {
+      const cells = [item.test1, item.midtest, item.endOfTerm].filter(
+        (c): c is AssessmentResult => c !== null,
+      );
+      const avg =
+        cells.length > 0
+          ? Math.round(
+              (cells.reduce((sum, c) => sum + calculatePercentage(c.score, c.maxScore), 0) /
+                cells.length) *
+                10,
+            ) / 10
+          : 0;
+      const feedback =
+        item.endOfTerm?.feedback?.trim() ||
+        item.midtest?.feedback?.trim() ||
+        item.test1?.feedback?.trim() ||
+        '';
+      return {
+        subject: item.subject,
+        test1: item.test1,
+        midtest: item.midtest,
+        endOfTerm: item.endOfTerm,
+        averagePercent: avg,
+        gradeLabel: computeGradeLabel(avg, scale),
+        feedback,
+      };
+    })
+    .sort((a, b) => a.subject.localeCompare(b.subject, undefined, { sensitivity: 'base' }));
+
+  otherResults.sort((a, b) => {
+    const s = a.subject.localeCompare(b.subject, undefined, { sensitivity: 'base' });
+    if (s !== 0) return s;
+    return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+  });
+
+  return { rows, otherResults };
 }
