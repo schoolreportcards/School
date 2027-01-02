@@ -860,6 +860,8 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                             gradingScale={gradingScale}
                             isTeacher={isTeacher}
                             allowedSubjects={hasRestrictedSubjects ? teacherProfile?.assignedSubjects : undefined}
+                            availableGrades={availableGrades}
+                            availableSubjects={availableSubjects}
                             onLearnerUpdated={handleLearnerUpdated}
                             onResultUpdated={handleResultUpdated}
                             onResultDeleted={handleResultDeleted}
@@ -934,6 +936,8 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
         gradingScale={gradingScale}
         isTeacher={isTeacher}
         allowedSubjects={hasRestrictedSubjects ? teacherProfile?.assignedSubjects : undefined}
+        availableGrades={availableGrades}
+        availableSubjects={availableSubjects}
         onClose={() => setPreviewLearnerId(null)}
         onRequestSend={(channel, entry) =>
           setSendRequest({ channel, learnerId: entry.learner.id })

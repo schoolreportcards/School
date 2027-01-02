@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Loader2, Pencil, X } from 'lucide-react';
 import {
+  ACADEMIC_TERMS,
+  type AcademicTerm,
   calculatePercentage,
   computeGradeLabel,
   CONDUCT_OPTIONS,
@@ -8,6 +10,8 @@ import {
   isValidEmail,
   LIMITS,
   QUICK_COMMENT_TEMPLATES,
+  STANDARD_GRADES,
+  STANDARD_SUBJECTS,
 } from '../lib/constants';
 import { parseFriendlyError } from '../lib/firebase';
 import {
@@ -18,12 +22,17 @@ import {
 import type { AssessmentResult, Learner } from '../lib/types';
 import { ConfirmButton } from './ConfirmButton';
 
+const CUSTOM_GRADE_OPTION = '__custom_grade__';
+const CUSTOM_SUBJECT_OPTION = '__custom_subject__';
+
 interface InlineLearnerEditorProps {
   learner: Learner;
   results: AssessmentResult[];
   gradingScale?: GradingScale;
   isTeacher?: boolean;
   allowedSubjects?: string[];
+  availableGrades?: string[];
+  availableSubjects?: string[];
   onLearnerUpdated: (updated: Learner) => void;
   onResultUpdated: (updated: AssessmentResult) => void;
   onResultDeleted: (resultId: string) => void;
@@ -36,6 +45,8 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
   gradingScale = 'ecz',
   isTeacher = false,
   allowedSubjects,
+  availableGrades,
+  availableSubjects,
   onLearnerUpdated,
   onResultUpdated,
   onResultDeleted,
@@ -48,6 +59,24 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
   const editableResults = allowedSubjectSet
     ? results.filter((r) => allowedSubjectSet.has(r.subject.trim().toLowerCase()))
     : results;
+
+  const gradeOptions = Array.from(
+    new Set([...(availableGrades && availableGrades.length > 0 ? availableGrades : STANDARD_GRADES), learner.grade].filter(Boolean)),
+  );
+  const subjectOptions = Array.from(
+    new Set([
+      ...(availableSubjects && availableSubjects.length > 0 ? availableSubjects : STANDARD_SUBJECTS),
+      ...results.map((r) => r.subject),
+    ].filter(Boolean)),
+  );
+
+  const [nameDraft, setNameDraft] = useState(learner.name);
+  const [gradeSelection, setGradeSelection] = useState(
+    gradeOptions.includes(learner.grade) ? learner.grade : CUSTOM_GRADE_OPTION,
+  );
+  const [customGradeDraft, setCustomGradeDraft] = useState(
+    gradeOptions.includes(learner.grade) ? '' : learner.grade,
+  );
   const [notesDraft, setNotesDraft] = useState(learner.notes);
   const [daysPresentDraft, setDaysPresentDraft] = useState(
     learner.daysPresent !== null && learner.daysPresent !== undefined ? String(learner.daysPresent) : '',
@@ -62,6 +91,9 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
   const [savingNotes, setSavingNotes] = useState(false);
 
   const [editingResultId, setEditingResultId] = useState<string | null>(null);
+  const [rTerm, setRTerm] = useState<AcademicTerm>('Term 1');
+  const [rSubjectSelection, setRSubjectSelection] = useState('');
+  const [rCustomSubject, setRCustomSubject] = useState('');
   const [rTitle, setRTitle] = useState('');
   const [rScore, setRScore] = useState('');
   const [rMax, setRMax] = useState('');
@@ -71,6 +103,14 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
   const [resultError, setResultError] = useState<string | null>(null);
 
   useEffect(() => {
+    setNameDraft(learner.name);
+    if (gradeOptions.includes(learner.grade)) {
+      setGradeSelection(learner.grade);
+      setCustomGradeDraft('');
+    } else {
+      setGradeSelection(CUSTOM_GRADE_OPTION);
+      setCustomGradeDraft(learner.grade);
+    }
     setNotesDraft(learner.notes);
     setDaysPresentDraft(
       learner.daysPresent !== null && learner.daysPresent !== undefined ? String(learner.daysPresent) : '',
@@ -82,8 +122,11 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     setParentNameDraft(learner.parentName ?? '');
     setContactPhoneDraft(learner.contactPhone ?? '');
     setContactEmailDraft(learner.contactEmail ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     learner.id,
+    learner.name,
+    learner.grade,
     learner.notes,
     learner.daysPresent,
     learner.totalDays,
@@ -98,7 +141,12 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
   const savedTotalStr =
     learner.totalDays !== null && learner.totalDays !== undefined ? String(learner.totalDays) : '';
 
+  const resolvedGrade =
+    gradeSelection === CUSTOM_GRADE_OPTION ? customGradeDraft.trim() : gradeSelection.trim();
+
   const detailsDirty =
+    nameDraft.trim() !== learner.name.trim() ||
+    resolvedGrade !== learner.grade.trim() ||
     notesDraft.trim() !== learner.notes.trim() ||
     daysPresentDraft.trim() !== savedPresentStr ||
     totalDaysDraft.trim() !== savedTotalStr ||
@@ -108,12 +156,22 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     contactEmailDraft.trim().toLowerCase() !== (learner.contactEmail ?? '').trim().toLowerCase();
 
   const handleSaveDetails = async () => {
+    const cleanName = nameDraft.trim();
+    const cleanGrade = resolvedGrade;
     const rawPresent = daysPresentDraft.trim();
     const rawTotal = totalDaysDraft.trim();
     const parsedPresent = rawPresent === '' ? null : Math.round(Number(rawPresent));
     const parsedTotal = rawTotal === '' ? null : Math.round(Number(rawTotal));
     const cleanEmail = contactEmailDraft.trim().toLowerCase();
 
+    if (!cleanName) {
+      onNotify('Pupil name cannot be empty.', 'error');
+      return;
+    }
+    if (!cleanGrade) {
+      onNotify('Grade / class cannot be empty.', 'error');
+      return;
+    }
     if (parsedPresent !== null && (!Number.isFinite(parsedPresent) || parsedPresent < 0 || parsedPresent > LIMITS.DAYS_MAX)) {
       onNotify(`Days present must be between 0 and ${LIMITS.DAYS_MAX}.`, 'error');
       return;
@@ -134,6 +192,8 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     setSavingNotes(true);
     try {
       const updated = await updateLearnerDetails(learner, {
+        name: cleanName,
+        grade: cleanGrade,
         notes: notesDraft,
         daysPresent: parsedPresent,
         totalDays: parsedTotal,
@@ -162,6 +222,14 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
 
   const startEditResult = (result: AssessmentResult) => {
     setEditingResultId(result.id);
+    setRTerm(result.term);
+    if (subjectOptions.includes(result.subject)) {
+      setRSubjectSelection(result.subject);
+      setRCustomSubject('');
+    } else {
+      setRSubjectSelection(CUSTOM_SUBJECT_OPTION);
+      setRCustomSubject(result.subject);
+    }
     setRTitle(result.title);
     setRScore(String(result.score));
     setRMax(String(result.maxScore));
@@ -177,8 +245,16 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
 
   const handleSaveResult = async (existing: AssessmentResult) => {
     setResultError(null);
+    const resolvedSubject = isTeacher
+      ? existing.subject
+      : (rSubjectSelection === CUSTOM_SUBJECT_OPTION ? rCustomSubject.trim() : rSubjectSelection.trim());
+    const resolvedTerm = isTeacher ? existing.term : rTerm;
     const maxNum = Number(rMax);
     const scoreNum = Number(rScore);
+    if (!resolvedSubject) {
+      setResultError('Subject cannot be empty.');
+      return;
+    }
     if (!rTitle.trim()) {
       setResultError('Title cannot be empty.');
       return;
@@ -195,8 +271,8 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     setSavingResult(true);
     try {
       const updated = await updateAssessmentResult(existing, {
-        term: existing.term,
-        subject: existing.subject,
+        term: resolvedTerm,
+        subject: resolvedSubject,
         title: rTitle,
         score: scoreNum,
         maxScore: maxNum,
@@ -230,6 +306,59 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     <div className="no-print space-y-5">
       {!isTeacher ? (
         <>
+          {/* Pupil Identity */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor={`pupil-name-${learner.id}`}
+                className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
+              >
+                Pupil Full Name
+              </label>
+              <input
+                id={`pupil-name-${learner.id}`}
+                type="text"
+                maxLength={LIMITS.LEARNER_NAME_MAX}
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                placeholder="e.g. Chanda Mulenga"
+                className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`pupil-grade-${learner.id}`}
+                className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
+              >
+                Grade / Class
+              </label>
+              <select
+                id={`pupil-grade-${learner.id}`}
+                value={gradeSelection}
+                onChange={(e) => setGradeSelection(e.target.value)}
+                className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+              >
+                {gradeOptions.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+                <option value={CUSTOM_GRADE_OPTION}>+ Type another grade / class...</option>
+              </select>
+              {gradeSelection === CUSTOM_GRADE_OPTION ? (
+                <input
+                  type="text"
+                  maxLength={LIMITS.GRADE_MAX}
+                  value={customGradeDraft}
+                  onChange={(e) => setCustomGradeDraft(e.target.value)}
+                  placeholder="e.g. Grade 8B"
+                  className="mt-2 w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+                />
+              ) : null}
+            </div>
+          </div>
+
           {/* Attendance & Conduct */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
@@ -397,6 +526,14 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
             <button
               type="button"
               onClick={() => {
+                setNameDraft(learner.name);
+                if (gradeOptions.includes(learner.grade)) {
+                  setGradeSelection(learner.grade);
+                  setCustomGradeDraft('');
+                } else {
+                  setGradeSelection(CUSTOM_GRADE_OPTION);
+                  setCustomGradeDraft(learner.grade);
+                }
                 setNotesDraft(learner.notes);
                 setDaysPresentDraft(savedPresentStr);
                 setTotalDaysDraft(savedTotalStr);
@@ -452,9 +589,53 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
                     {resultError ? (
                       <div className="text-xs text-[var(--danger)]">{resultError}</div>
                     ) : null}
-                    <div className="text-xs font-medium text-[var(--ink-muted)]">
-                      {r.subject} · {r.term}
-                    </div>
+                    {isTeacher ? (
+                      <div className="text-xs font-medium text-[var(--ink-muted)]">
+                        {r.subject} · {r.term}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] text-[var(--ink-muted)] mb-1">Subject</label>
+                          <select
+                            value={rSubjectSelection}
+                            onChange={(e) => setRSubjectSelection(e.target.value)}
+                            className="w-full min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
+                          >
+                            {subjectOptions.map((subj) => (
+                              <option key={subj} value={subj}>
+                                {subj}
+                              </option>
+                            ))}
+                            <option value={CUSTOM_SUBJECT_OPTION}>+ Type another subject...</option>
+                          </select>
+                          {rSubjectSelection === CUSTOM_SUBJECT_OPTION ? (
+                            <input
+                              type="text"
+                              maxLength={LIMITS.SUBJECT_MAX}
+                              value={rCustomSubject}
+                              onChange={(e) => setRCustomSubject(e.target.value)}
+                              placeholder="Enter subject name"
+                              className="mt-1.5 w-full min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
+                            />
+                          ) : null}
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[var(--ink-muted)] mb-1">Term</label>
+                          <select
+                            value={rTerm}
+                            onChange={(e) => setRTerm(e.target.value as AcademicTerm)}
+                            className="w-full min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--ink)]"
+                          >
+                            {ACADEMIC_TERMS.map((termOpt) => (
+                              <option key={termOpt} value={termOpt}>
+                                {termOpt}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                       <div className="sm:col-span-2">
                         <label className="block text-[11px] text-[var(--ink-muted)] mb-1">Title</label>

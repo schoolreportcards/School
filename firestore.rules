@@ -390,7 +390,8 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'grade', 'notes', 'daysPresent', 'totalDays', 'conduct', 'updatedAt'
+            'name', 'grade', 'notes', 'daysPresent', 'totalDays', 'conduct',
+            'parentName', 'contactPhone', 'contactEmail', 'updatedAt'
           ])
           && isSchoolAdminOrSuper(schoolId);
 

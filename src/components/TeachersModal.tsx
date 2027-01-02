@@ -259,10 +259,11 @@ export const TeachersModal: React.FC<TeachersModalProps> = ({
           onNotify(`${created.name} added. They can sign in with Google or you can set a password anytime.`, 'success');
         }
       } else if (mode === 'edit' && selectedTeacher) {
+        const emailChanged = cleanEmail !== selectedTeacher.email.toLowerCase();
         const updated = await updateTeacherRecord(selectedTeacher, {
           name: cleanName,
           email: cleanEmail,
-          linkedUid: selectedTeacher.linkedUid,
+          linkedUid: emailChanged ? '' : selectedTeacher.linkedUid,
           assignedGrades,
           assignedSubjects,
           active,
@@ -272,7 +273,12 @@ export const TeachersModal: React.FC<TeachersModalProps> = ({
             .map((item) => (item.id === updated.id ? updated : item))
             .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
         );
-        onNotify(`${updated.name} updated.`, 'success');
+        onNotify(
+          emailChanged
+            ? `${updated.name} updated. Email changed — set a new password or ask them to sign in with Google.`
+            : `${updated.name} updated.`,
+          'success',
+        );
         setMode('list');
       }
     } catch (err) {
@@ -599,7 +605,7 @@ export const TeachersModal: React.FC<TeachersModalProps> = ({
                     </span>
                   </div>
                   <div className="max-h-32 overflow-y-auto rounded-lg border border-[var(--border)] p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                    {availableGrades.map((g) => (
+                    {Array.from(new Set([...availableGrades, ...assignedGrades])).map((g) => (
                       <label key={g} className="flex items-center gap-1.5 text-xs text-[var(--ink)] cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -624,7 +630,7 @@ export const TeachersModal: React.FC<TeachersModalProps> = ({
                     </span>
                   </div>
                   <div className="max-h-40 overflow-y-auto rounded-lg border border-[var(--border)] p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                    {availableSubjects.map((s) => (
+                    {Array.from(new Set([...availableSubjects, ...assignedSubjects])).map((s) => (
                       <label key={s} className="flex items-center gap-1.5 text-xs text-[var(--ink)] cursor-pointer select-none">
                         <input
                           type="checkbox"

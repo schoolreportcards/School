@@ -24,6 +24,8 @@ interface ReportCardPreviewModalProps {
   gradingScale?: GradingScale;
   isTeacher?: boolean;
   allowedSubjects?: string[];
+  availableGrades?: string[];
+  availableSubjects?: string[];
   onClose: () => void;
   onRequestSend: (channel: ShareChannel, entry: RankedLearner) => void;
   onLearnerUpdated: (updated: Learner) => void;
@@ -42,6 +44,8 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
   gradingScale = 'ecz',
   isTeacher = false,
   allowedSubjects,
+  availableGrades,
+  availableSubjects,
   onClose,
   onRequestSend,
   onLearnerUpdated,
@@ -548,6 +552,8 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
               gradingScale={gradingScale}
               isTeacher={isTeacher}
               allowedSubjects={allowedSubjects}
+              availableGrades={availableGrades}
+              availableSubjects={availableSubjects}
               onLearnerUpdated={onLearnerUpdated}
               onResultUpdated={onResultUpdated}
               onResultDeleted={onResultDeleted}
