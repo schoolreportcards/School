@@ -14,6 +14,14 @@ export const ACADEMIC_TERMS = ['Term 1', 'Term 2', 'Term 3'] as const;
 export type AcademicTerm = (typeof ACADEMIC_TERMS)[number];
 export type TermFilter = AcademicTerm | 'All Terms';
 
+export const ASSESSMENT_TYPES = [
+  'First Test',
+  'Mid Term',
+  'End of Term Test',
+] as const;
+export type AssessmentType = (typeof ASSESSMENT_TYPES)[number];
+export const CUSTOM_ASSESSMENT_OPTION = '__custom_assessment__';
+
 export const GRADING_SCALES = [
   { id: 'ecz', label: 'ECZ 1–9 (Distinction / Merit / Credit / Pass / Fail)' },
   { id: 'letter', label: 'Letter Grades (A+ to F)' },

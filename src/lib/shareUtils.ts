@@ -99,9 +99,7 @@ export function buildResultSummaryText(
     for (const r of entry.results) {
       const pct = calculatePercentage(r.score, r.maxScore);
       const displayTitle = formatAssessmentTitleForReport(r.title, r.term, termLabel);
-      const titlePart = displayTitle && displayTitle.toLowerCase() !== 'end of term exam'
-        ? ` [${displayTitle}]`
-        : '';
+      const titlePart = displayTitle ? ` [${displayTitle}]` : '';
       lines.push(`• ${r.subject}${titlePart}: ${r.score}/${r.maxScore} (${pct.toFixed(1)}%, ${r.gradeLabel})`);
     }
   } else {

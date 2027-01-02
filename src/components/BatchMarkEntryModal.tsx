@@ -3,8 +3,10 @@ import { Loader2 } from 'lucide-react';
 import {
   ACADEMIC_TERMS,
   type AcademicTerm,
+  ASSESSMENT_TYPES,
   calculatePercentage,
   computeGradeLabel,
+  CUSTOM_ASSESSMENT_OPTION,
   CUSTOM_SUBJECT_OPTION,
   ensureTermPrefix,
   type GradingScale,
@@ -57,7 +59,8 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
   const [grade, setGrade] = useState<string>(defaultGrade);
   const [subjectChoice, setSubjectChoice] = useState<string>(defaultSubject);
   const [customSubject, setCustomSubject] = useState('');
-  const [title, setTitle] = useState('End of Term Exam');
+  const [titleChoice, setTitleChoice] = useState<string>(ASSESSMENT_TYPES[0]);
+  const [customTitle, setCustomTitle] = useState('');
   const [maxScore, setMaxScore] = useState('100');
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>({});
   const [saving, setSaving] = useState(false);
@@ -84,7 +87,8 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
         : availableSubjects[0] || 'Mathematics';
     setSubjectChoice(initialSubject);
     setCustomSubject('');
-    setTitle('End of Term Exam');
+    setTitleChoice(ASSESSMENT_TYPES[0]);
+    setCustomTitle('');
     setMaxScore('100');
     setDrafts({});
     setErrorMsg(null);
@@ -111,7 +115,9 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
     }).length;
   }, [classLearners, drafts]);
 
-  const previewTitle = ensureTermPrefix(title, term);
+  const effectiveTitle =
+    titleChoice === CUSTOM_ASSESSMENT_OPTION ? customTitle.trim() : titleChoice;
+  const previewTitle = ensureTermPrefix(effectiveTitle, term);
 
   const setRowField = (learnerId: string, field: keyof DraftRow, value: string) => {
     setDrafts((prev) => ({
@@ -132,8 +138,8 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
       setErrorMsg('Choose a subject or type a custom subject name.');
       return;
     }
-    if (!title.trim()) {
-      setErrorMsg('Enter an assessment title.');
+    if (!effectiveTitle) {
+      setErrorMsg('Choose an assessment type or type a custom title.');
       return;
     }
     if (!validMax) {
@@ -317,21 +323,36 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
           ) : null}
 
           <div className={subjectChoice === CUSTOM_SUBJECT_OPTION ? '' : 'sm:col-span-2'}>
-            <label htmlFor="bm-title" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
-              Assessment Title
+            <label htmlFor="bm-title-choice" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1">
+              Assessment Type
               {previewTitle ? (
                 <span className="ml-2 font-normal text-[var(--ink-muted)]">Saved as: {previewTitle}</span>
               ) : null}
             </label>
-            <input
-              id="bm-title"
-              type="text"
-              maxLength={LIMITS.TITLE_MAX}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Mid-Term Test 1"
+            <select
+              id="bm-title-choice"
+              value={titleChoice}
+              onChange={(e) => setTitleChoice(e.target.value)}
               className="w-full min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
-            />
+            >
+              {ASSESSMENT_TYPES.map((typeLabel) => (
+                <option key={typeLabel} value={typeLabel}>
+                  {typeLabel}
+                </option>
+              ))}
+              <option value={CUSTOM_ASSESSMENT_OPTION}>+ Type another title...</option>
+            </select>
+            {titleChoice === CUSTOM_ASSESSMENT_OPTION ? (
+              <input
+                id="bm-title"
+                type="text"
+                maxLength={LIMITS.TITLE_MAX}
+                value={customTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+                placeholder="e.g. Weekly Quiz 2"
+                className="mt-2 w-full min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+              />
+            ) : null}
           </div>
         </div>
 

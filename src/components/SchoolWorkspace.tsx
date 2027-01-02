@@ -16,6 +16,7 @@ import {
   PenLine,
   RefreshCw,
   Search,
+  Send,
   Settings2,
   Sun,
   UserPlus,
@@ -41,22 +42,18 @@ import {
   exportLearnerReportCardPdf,
 } from '../lib/pdfExport';
 import { buildRankedLearners } from '../lib/ranking';
-import {
-  buildEmailSubject,
-  buildMailtoUrl,
-  buildResultSummaryText,
-  buildWhatsAppUrl,
-} from '../lib/shareUtils';
 import type { AssessmentResult, Learner, RankedLearner, School, Teacher } from '../lib/types';
 import { AddLearnerModal } from './AddLearnerModal';
 import { AnalyticsPanel } from './AnalyticsPanel';
 import { BatchMarkEntryModal } from './BatchMarkEntryModal';
 import { ConfirmButton } from './ConfirmButton';
+import { ConfirmSendModal, type ShareChannel } from './ConfirmSendModal';
 import { InlineLearnerEditor } from './InlineLearnerEditor';
 import { PromoteClassModal } from './PromoteClassModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReportCardPreviewModal } from './ReportCardPreviewModal';
 import { SchoolDetailsModal } from './SchoolDetailsModal';
+import { SendToClassModal } from './SendToClassModal';
 import { TeachersModal } from './TeachersModal';
 
 interface SchoolWorkspaceProps {
@@ -108,6 +105,8 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
 
   const [expandedLearnerId, setExpandedLearnerId] = useState<string | null>(null);
   const [previewLearnerId, setPreviewLearnerId] = useState<string | null>(null);
+  const [sendRequest, setSendRequest] = useState<{ channel: ShareChannel; learnerId: string } | null>(null);
+  const [showSendToClass, setShowSendToClass] = useState(false);
   const [showAddLearner, setShowAddLearner] = useState(false);
   const [showBatchMarks, setShowBatchMarks] = useState(false);
   const [showSchoolDetails, setShowSchoolDetails] = useState(false);
@@ -647,6 +646,16 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                 <Download className="w-3.5 h-3.5" />
                 <span>Download All PDF</span>
               </button>
+
+              <button
+                type="button"
+                disabled={rankedAll.length === 0}
+                onClick={() => setShowSendToClass(true)}
+                className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Send to Class</span>
+              </button>
             </div>
           </div>
         </section>
@@ -805,35 +814,29 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                           </button>
 
                           {entry.learner.contactPhone ? (
-                            <a
-                              href={buildWhatsAppUrl(
-                                entry.learner.contactPhone,
-                                buildResultSummaryText(school, entry, termFilter, rankedCount),
-                              )}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSendRequest({ channel: 'whatsapp', learnerId: entry.learner.id })
+                              }
                               title={`Send results to ${entry.learner.parentName || 'parent'} on WhatsApp`}
                               aria-label={`Send results to parent of ${entry.learner.name} on WhatsApp`}
                               className="inline-flex items-center justify-center min-h-[34px] w-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors shrink-0"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
-                            </a>
+                            </button>
                           ) : entry.learner.contactEmail ? (
-                            <a
-                              href={buildMailtoUrl(
-                                entry.learner.contactEmail,
-                                buildEmailSubject(school, entry, termFilter),
-                                buildResultSummaryText(school, entry, termFilter, rankedCount),
-                              )}
+                            <button
+                              type="button"
                               onClick={() =>
-                                onNotify('Opening email draft to parent — attach PDF if desired.', 'info')
+                                setSendRequest({ channel: 'email', learnerId: entry.learner.id })
                               }
                               title={`Email results to ${entry.learner.parentName || 'parent'}`}
                               aria-label={`Email results to parent of ${entry.learner.name}`}
                               className="inline-flex items-center justify-center min-h-[34px] w-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors shrink-0"
                             >
                               <Mail className="w-3.5 h-3.5" />
-                            </a>
+                            </button>
                           ) : null}
 
                           {!isTeacher ? (
@@ -932,9 +935,44 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
         isTeacher={isTeacher}
         allowedSubjects={hasRestrictedSubjects ? teacherProfile?.assignedSubjects : undefined}
         onClose={() => setPreviewLearnerId(null)}
+        onRequestSend={(channel, entry) =>
+          setSendRequest({ channel, learnerId: entry.learner.id })
+        }
         onLearnerUpdated={handleLearnerUpdated}
         onResultUpdated={handleResultUpdated}
         onResultDeleted={handleResultDeleted}
+        onNotify={onNotify}
+      />
+
+      <ConfirmSendModal
+        open={Boolean(sendRequest)}
+        channel={sendRequest?.channel ?? 'whatsapp'}
+        school={school}
+        entry={
+          sendRequest
+            ? rankedAll.find((e) => e.learner.id === sendRequest.learnerId) ?? null
+            : null
+        }
+        allLearners={learners}
+        termLabel={termFilter}
+        subjectFilter={effectiveSubjectFilter}
+        titleFilter={activeTitleFilter}
+        rankedCount={rankedCount}
+        onClose={() => setSendRequest(null)}
+        onNotify={onNotify}
+      />
+
+      <SendToClassModal
+        open={showSendToClass}
+        school={school}
+        entries={rankedAll}
+        allLearners={learners}
+        termLabel={termFilter}
+        gradeFilter={activeGradeFilter}
+        subjectFilter={effectiveSubjectFilter}
+        titleFilter={activeTitleFilter}
+        rankedCount={rankedCount}
+        onClose={() => setShowSendToClass(false)}
         onNotify={onNotify}
       />
 

@@ -8,14 +8,9 @@ import {
 } from '../lib/constants';
 import { exportLearnerReportCardPdf } from '../lib/pdfExport';
 import { computeTermProgression } from '../lib/ranking';
-import {
-  buildEmailSubject,
-  buildMailtoUrl,
-  buildResultSummaryText,
-  buildSmsUrl,
-  buildWhatsAppUrl,
-} from '../lib/shareUtils';
+import { buildResultSummaryText } from '../lib/shareUtils';
 import type { AssessmentResult, Learner, RankedLearner, School } from '../lib/types';
+import type { ShareChannel } from './ConfirmSendModal';
 import { InlineLearnerEditor } from './InlineLearnerEditor';
 import { ModalShell } from './ModalShell';
 
@@ -30,6 +25,7 @@ interface ReportCardPreviewModalProps {
   isTeacher?: boolean;
   allowedSubjects?: string[];
   onClose: () => void;
+  onRequestSend: (channel: ShareChannel, entry: RankedLearner) => void;
   onLearnerUpdated: (updated: Learner) => void;
   onResultUpdated: (updated: AssessmentResult) => void;
   onResultDeleted: (resultId: string) => void;
@@ -47,6 +43,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
   isTeacher = false,
   allowedSubjects,
   onClose,
+  onRequestSend,
   onLearnerUpdated,
   onResultUpdated,
   onResultDeleted,
@@ -80,14 +77,6 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
   const showProgression = populatedTerms.length >= 2;
 
   const shareSummaryText = buildResultSummaryText(school, entry, termLabel, rankedCount);
-  const smsSummaryText = buildResultSummaryText(school, entry, termLabel, rankedCount, { compact: true });
-  const whatsAppHref = buildWhatsAppUrl(entry.learner.contactPhone, shareSummaryText);
-  const smsHref = buildSmsUrl(entry.learner.contactPhone, smsSummaryText);
-  const mailtoHref = buildMailtoUrl(
-    entry.learner.contactEmail,
-    buildEmailSubject(school, entry, termLabel),
-    shareSummaryText,
-  );
 
   const handleCopySummary = async () => {
     const plain = shareSummaryText.replace(/^\*(.+)\*$/gm, '$1');
@@ -363,32 +352,30 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <a
-              href={whatsAppHref}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => onRequestSend('whatsapp', entry)}
               className="inline-flex items-center gap-1.5 min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors"
             >
               <MessageCircle className="w-3.5 h-3.5 text-[var(--accent)]" />
               <span>WhatsApp</span>
-            </a>
-            <a
-              href={mailtoHref}
-              onClick={() =>
-                onNotify('Opening email draft — download the PDF above if you want to attach it.', 'info')
-              }
+            </button>
+            <button
+              type="button"
+              onClick={() => onRequestSend('email', entry)}
               className="inline-flex items-center gap-1.5 min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors"
             >
               <Mail className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
               <span>Email</span>
-            </a>
-            <a
-              href={smsHref}
+            </button>
+            <button
+              type="button"
+              onClick={() => onRequestSend('sms', entry)}
               className="inline-flex items-center gap-1.5 min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors"
             >
               <MessageSquare className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
               <span>SMS</span>
-            </a>
+            </button>
             <button
               type="button"
               onClick={() => void handleCopySummary()}
