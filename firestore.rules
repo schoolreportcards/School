@@ -130,7 +130,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'schoolId', 'name', 'grade', 'notes',
           'daysPresent', 'totalDays', 'conduct',
-          'contactPhone', 'contactEmail',
+          'parentName', 'contactPhone', 'contactEmail',
           'createdAt', 'updatedAt'
         ])
         && data.schoolId is string && data.schoolId == schoolId && isValidId(data.schoolId)
@@ -140,6 +140,7 @@ service cloud.firestore {
         && (!('daysPresent' in data) || (data.daysPresent is number && data.daysPresent >= 0 && data.daysPresent <= 366))
         && (!('totalDays' in data) || (data.totalDays is number && data.totalDays >= 0 && data.totalDays <= 366))
         && (!('conduct' in data) || (data.conduct is string && data.conduct.size() <= 40))
+        && (!('parentName' in data) || (data.parentName is string && data.parentName.size() <= 120))
         && (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 40))
         && (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 120))
         && data.createdAt is timestamp

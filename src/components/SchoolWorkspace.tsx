@@ -10,6 +10,8 @@ import {
   Eye,
   FileDown,
   LogOut,
+  Mail,
+  MessageCircle,
   Moon,
   PenLine,
   RefreshCw,
@@ -39,6 +41,12 @@ import {
   exportLearnerReportCardPdf,
 } from '../lib/pdfExport';
 import { buildRankedLearners } from '../lib/ranking';
+import {
+  buildEmailSubject,
+  buildMailtoUrl,
+  buildResultSummaryText,
+  buildWhatsAppUrl,
+} from '../lib/shareUtils';
 import type { AssessmentResult, Learner, RankedLearner, School, Teacher } from '../lib/types';
 import { AddLearnerModal } from './AddLearnerModal';
 import { AnalyticsPanel } from './AnalyticsPanel';
@@ -795,6 +803,38 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                           >
                             <Download className="w-3.5 h-3.5" />
                           </button>
+
+                          {entry.learner.contactPhone ? (
+                            <a
+                              href={buildWhatsAppUrl(
+                                entry.learner.contactPhone,
+                                buildResultSummaryText(school, entry, termFilter, rankedCount),
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Send results to ${entry.learner.parentName || 'parent'} on WhatsApp`}
+                              aria-label={`Send results to parent of ${entry.learner.name} on WhatsApp`}
+                              className="inline-flex items-center justify-center min-h-[34px] w-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors shrink-0"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                            </a>
+                          ) : entry.learner.contactEmail ? (
+                            <a
+                              href={buildMailtoUrl(
+                                entry.learner.contactEmail,
+                                buildEmailSubject(school, entry, termFilter),
+                                buildResultSummaryText(school, entry, termFilter, rankedCount),
+                              )}
+                              onClick={() =>
+                                onNotify('Opening email draft to parent — attach PDF if desired.', 'info')
+                              }
+                              title={`Email results to ${entry.learner.parentName || 'parent'}`}
+                              aria-label={`Email results to parent of ${entry.learner.name}`}
+                              className="inline-flex items-center justify-center min-h-[34px] w-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors shrink-0"
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                            </a>
+                          ) : null}
 
                           {!isTeacher ? (
                             <ConfirmButton

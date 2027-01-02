@@ -47,6 +47,10 @@ export function buildResultSummaryText(
       ? `${entry.averagePercent.toFixed(1)}% (${entry.gradeLabel})`
       : '—';
 
+  const parentGreeting = entry.learner.parentName?.trim()
+    ? `Dear ${entry.learner.parentName.trim()},`
+    : 'Dear Parent/Guardian,';
+
   if (compact) {
     const subjectLine = entry.results
       .map((r) => {
@@ -56,6 +60,7 @@ export function buildResultSummaryText(
       .join(', ');
 
     const parts = [
+      parentGreeting,
       `${school.name} - ${fullTermHeading}`,
       `${entry.learner.name} (${entry.learner.grade})`,
       `Avg: ${avgText} | Pos: ${positionText}`,
@@ -69,8 +74,9 @@ export function buildResultSummaryText(
     `*${school.name}*`,
     `Report Summary — ${fullTermHeading}`,
     '',
-    `Learner: ${entry.learner.name}`,
-    `Class: ${entry.learner.grade}`,
+    parentGreeting,
+    `Here are the ${fullTermHeading} results for ${entry.learner.name} (${entry.learner.grade}):`,
+    '',
     `Average: ${avgText}`,
     `Position: ${positionText}`,
   ];

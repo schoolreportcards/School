@@ -353,11 +353,13 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
         {/* Free one-click sharing bar (hidden when printing) */}
         <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 px-4 py-3">
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-[var(--ink)]">Share Results</div>
+            <div className="text-xs font-semibold text-[var(--ink)]">Send to Parent / Guardian</div>
             <p className="text-[11px] text-[var(--ink-muted)] truncate">
-              {entry.learner.contactPhone || entry.learner.contactEmail
-                ? [entry.learner.contactPhone, entry.learner.contactEmail].filter(Boolean).join(' · ')
-                : 'Opens your app with a ready summary. Save phone or email in Edit to pre-fill recipient.'}
+              {entry.learner.parentName || entry.learner.contactPhone || entry.learner.contactEmail
+                ? [entry.learner.parentName, entry.learner.contactPhone, entry.learner.contactEmail]
+                    .filter(Boolean)
+                    .join(' · ')
+                : 'No parent contact saved yet — add parent phone/email in Edit to send straight to them.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">

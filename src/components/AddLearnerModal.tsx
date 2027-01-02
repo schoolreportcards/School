@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, UserPlus, Users } from 'lucide-react';
-import { LIMITS, parseBulkLearnerNames } from '../lib/constants';
+import { isValidEmail, LIMITS, parseBulkLearnerNames } from '../lib/constants';
 import { parseFriendlyError } from '../lib/firebase';
 import { addLearner, addLearnersBulk } from '../lib/firestoreService';
 import type { Learner } from '../lib/types';
@@ -31,6 +31,9 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   const [selectedGrade, setSelectedGrade] = useState(defaultGrade || 'Grade 1');
   const [customGrade, setCustomGrade] = useState('');
   const [singleName, setSingleName] = useState('');
+  const [parentName, setParentName] = useState('');
+  const [parentPhone, setParentPhone] = useState('');
+  const [parentEmail, setParentEmail] = useState('');
   const [bulkText, setBulkText] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -39,6 +42,9 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
     if (!open) return;
     setErrorMsg(null);
     setSingleName('');
+    setParentName('');
+    setParentPhone('');
+    setParentEmail('');
     setBulkText('');
     setCustomGrade('');
     setSelectedGrade(
@@ -62,13 +68,22 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
 
     if (tab === 'single') {
       const cleanName = singleName.trim();
+      const cleanEmail = parentEmail.trim().toLowerCase();
       if (!cleanName) {
         setErrorMsg('Enter the learner name.');
         return;
       }
+      if (cleanEmail && !isValidEmail(cleanEmail)) {
+        setErrorMsg('Enter a valid parent email address or leave it blank.');
+        return;
+      }
       setSaving(true);
       try {
-        const created = await addLearner(schoolId, cleanName, effectiveGrade);
+        const created = await addLearner(schoolId, cleanName, effectiveGrade, {
+          parentName,
+          contactPhone: parentPhone,
+          contactEmail: cleanEmail,
+        });
         onAdded([created]);
         onNotify(`Added ${created.name} to ${created.grade}.`, 'success');
         onClose();
@@ -201,20 +216,72 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
           </div>
 
           {tab === 'single' ? (
-            <div>
-              <label htmlFor="learner-single-name" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                Learner Full Name
-              </label>
-              <input
-                id="learner-single-name"
-                type="text"
-                maxLength={LIMITS.LEARNER_NAME_MAX}
-                value={singleName}
-                onChange={(e) => setSingleName(e.target.value)}
-                placeholder="e.g. Chanda Mulenga"
-                autoFocus
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
-              />
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="learner-single-name" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
+                  Learner Full Name
+                </label>
+                <input
+                  id="learner-single-name"
+                  type="text"
+                  maxLength={LIMITS.LEARNER_NAME_MAX}
+                  value={singleName}
+                  onChange={(e) => setSingleName(e.target.value)}
+                  placeholder="e.g. Chanda Mulenga"
+                  autoFocus
+                  className="w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+
+              <div className="border-t border-[var(--border)] pt-3 space-y-3">
+                <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                  Parent / Guardian Details <span className="font-normal text-[var(--ink-muted)]">(optional — used only to send results)</span>
+                </p>
+                <div>
+                  <label htmlFor="learner-parent-name" className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">
+                    Parent / Guardian Name
+                  </label>
+                  <input
+                    id="learner-parent-name"
+                    type="text"
+                    maxLength={LIMITS.LEARNER_NAME_MAX}
+                    value={parentName}
+                    onChange={(e) => setParentName(e.target.value)}
+                    placeholder="e.g. Mr. Mulenga"
+                    className="w-full min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="learner-parent-phone" className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">
+                      Parent Phone / WhatsApp
+                    </label>
+                    <input
+                      id="learner-parent-phone"
+                      type="tel"
+                      maxLength={LIMITS.PHONE_MAX}
+                      value={parentPhone}
+                      onChange={(e) => setParentPhone(e.target.value)}
+                      placeholder="e.g. 0971234567"
+                      className="w-full min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-mono-num text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="learner-parent-email" className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1">
+                      Parent Email
+                    </label>
+                    <input
+                      id="learner-parent-email"
+                      type="email"
+                      maxLength={LIMITS.EMAIL_MAX}
+                      value={parentEmail}
+                      onChange={(e) => setParentEmail(e.target.value)}
+                      placeholder="e.g. parent@example.com"
+                      className="w-full min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           ) : (
             <div>

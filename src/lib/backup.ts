@@ -18,6 +18,7 @@ export interface BackupLearner {
   daysPresent?: number | null;
   totalDays?: number | null;
   conduct?: string;
+  parentName?: string;
   contactPhone?: string;
   contactEmail?: string;
 }
@@ -112,6 +113,7 @@ export function exportSchoolBackupJson(
       ...(l.daysPresent !== null && l.daysPresent !== undefined ? { daysPresent: l.daysPresent } : {}),
       ...(l.totalDays !== null && l.totalDays !== undefined ? { totalDays: l.totalDays } : {}),
       ...(l.conduct ? { conduct: l.conduct } : {}),
+      ...(l.parentName ? { parentName: l.parentName } : {}),
       ...(l.contactPhone ? { contactPhone: l.contactPhone } : {}),
       ...(l.contactEmail ? { contactEmail: l.contactEmail } : {}),
     })),
@@ -159,8 +161,9 @@ export function exportSchoolBackupCsv(
     'Feedback',
     'Attendance',
     'Conduct',
-    'Contact Phone',
-    'Contact Email',
+    'Parent / Guardian Name',
+    'Parent Phone',
+    'Parent Email',
     'General Comment',
   ];
 
@@ -176,12 +179,13 @@ export function exportSchoolBackupCsv(
         ? `${learner.daysPresent ?? 0}/${learner.totalDays}`
         : '';
     const conduct = learner.conduct ?? '';
+    const parentName = learner.parentName ?? '';
     const contactPhone = learner.contactPhone ?? '';
     const contactEmail = learner.contactEmail ?? '';
     const learnerResults = resultsByLearner.get(learner.id) ?? [];
     if (learnerResults.length === 0) {
       rows.push(
-        [learner.name, learner.grade, '', '', '', '', '', '', '', '', attendance, conduct, contactPhone, contactEmail, learner.notes]
+        [learner.name, learner.grade, '', '', '', '', '', '', '', '', attendance, conduct, parentName, contactPhone, contactEmail, learner.notes]
           .map(csvCell)
           .join(','),
       );
@@ -204,6 +208,7 @@ export function exportSchoolBackupCsv(
           r.feedback,
           attendance,
           conduct,
+          parentName,
           contactPhone,
           contactEmail,
           learner.notes,
@@ -279,6 +284,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupSummary
         )
       : undefined;
     const conductRaw = typeof rec.conduct === 'string' ? sanitizeText(rec.conduct, LIMITS.CONDUCT_MAX) : '';
+    const parentNameRaw = typeof rec.parentName === 'string' ? sanitizeText(rec.parentName, LIMITS.LEARNER_NAME_MAX) : '';
     const contactPhoneRaw = typeof rec.contactPhone === 'string' ? sanitizeText(rec.contactPhone, LIMITS.PHONE_MAX) : '';
     const contactEmailRaw = typeof rec.contactEmail === 'string' ? sanitizeText(rec.contactEmail, LIMITS.EMAIL_MAX).toLowerCase() : '';
 
@@ -290,6 +296,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupSummary
       ...(daysPresentRaw !== undefined ? { daysPresent: daysPresentRaw } : {}),
       ...(totalDaysRaw !== undefined ? { totalDays: totalDaysRaw } : {}),
       ...(conductRaw ? { conduct: conductRaw } : {}),
+      ...(parentNameRaw ? { parentName: parentNameRaw } : {}),
       ...(contactPhoneRaw ? { contactPhone: contactPhoneRaw } : {}),
       ...(contactEmailRaw ? { contactEmail: contactEmailRaw } : {}),
     });

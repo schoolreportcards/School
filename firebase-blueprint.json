@@ -134,10 +134,15 @@
           "maxLength": 40,
           "description": "Learner conduct rating displayed on the report card."
         },
+        "parentName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional parent or guardian name used when sending results (never printed on report cards)."
+        },
         "contactPhone": {
           "type": "string",
           "maxLength": 40,
-          "description": "Optional phone or WhatsApp number used to share results (never printed on report cards)."
+          "description": "Optional parent phone or WhatsApp number used to share results (never printed on report cards)."
         },
         "contactEmail": {
           "type": "string",

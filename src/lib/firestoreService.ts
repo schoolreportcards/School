@@ -70,6 +70,7 @@ function mapLearner(id: string, schoolId: string, data: DocumentData): Learner {
     daysPresent: typeof data.daysPresent === 'number' && Number.isFinite(data.daysPresent) ? data.daysPresent : null,
     totalDays: typeof data.totalDays === 'number' && Number.isFinite(data.totalDays) ? data.totalDays : null,
     conduct: typeof data.conduct === 'string' ? data.conduct : '',
+    parentName: typeof data.parentName === 'string' ? data.parentName : '',
     contactPhone: typeof data.contactPhone === 'string' ? data.contactPhone : '',
     contactEmail: typeof data.contactEmail === 'string' ? data.contactEmail : '',
     createdAt: toMillis(data.createdAt),
@@ -685,21 +686,45 @@ export async function fetchSchoolLearners(schoolId: string): Promise<Learner[]> 
   }
 }
 
-export async function addLearner(schoolId: string, name: string, grade: string): Promise<Learner> {
+export async function addLearner(
+  schoolId: string,
+  name: string,
+  grade: string,
+  parentDetails?: { parentName?: string; contactPhone?: string; contactEmail?: string },
+): Promise<Learner> {
   const cleanName = sanitizeText(name, LIMITS.LEARNER_NAME_MAX);
   const cleanGrade = sanitizeText(grade, LIMITS.GRADE_MAX);
+  const cleanParentName = parentDetails?.parentName ? sanitizeText(parentDetails.parentName, LIMITS.LEARNER_NAME_MAX) : '';
+  const cleanContactPhone = parentDetails?.contactPhone ? sanitizeText(parentDetails.contactPhone, LIMITS.PHONE_MAX) : '';
+  const cleanContactEmail = parentDetails?.contactEmail ? sanitizeText(parentDetails.contactEmail, LIMITS.EMAIL_MAX).toLowerCase() : '';
   const ref = doc(collection(db, `schools/${schoolId}/learners`));
+  const payload: Record<string, unknown> = {
+    schoolId,
+    name: cleanName,
+    grade: cleanGrade,
+    notes: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (cleanParentName) payload.parentName = cleanParentName;
+  if (cleanContactPhone) payload.contactPhone = cleanContactPhone;
+  if (cleanContactEmail) payload.contactEmail = cleanContactEmail;
+
   try {
-    await setDoc(ref, {
+    await setDoc(ref, payload);
+    const now = Date.now();
+    return {
+      id: ref.id,
       schoolId,
       name: cleanName,
       grade: cleanGrade,
       notes: '',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    const now = Date.now();
-    return { id: ref.id, schoolId, name: cleanName, grade: cleanGrade, notes: '', createdAt: now, updatedAt: now };
+      parentName: cleanParentName,
+      contactPhone: cleanContactPhone,
+      contactEmail: cleanContactEmail,
+      createdAt: now,
+      updatedAt: now,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `schools/${schoolId}/learners/${ref.id}`);
   }
@@ -747,7 +772,7 @@ export async function addLearnersBulk(schoolId: string, names: string[], grade: 
 
 export async function updateLearnerDetails(
   existing: Learner,
-  patch: Partial<Pick<Learner, 'name' | 'grade' | 'notes' | 'daysPresent' | 'totalDays' | 'conduct' | 'contactPhone' | 'contactEmail'>>,
+  patch: Partial<Pick<Learner, 'name' | 'grade' | 'notes' | 'daysPresent' | 'totalDays' | 'conduct' | 'parentName' | 'contactPhone' | 'contactEmail'>>,
 ): Promise<Learner> {
   const cleanName = patch.name !== undefined ? sanitizeText(patch.name, LIMITS.LEARNER_NAME_MAX) : existing.name;
   const cleanGrade = patch.grade !== undefined ? sanitizeText(patch.grade, LIMITS.GRADE_MAX) : existing.grade;
@@ -756,6 +781,10 @@ export async function updateLearnerDetails(
     patch.conduct !== undefined
       ? sanitizeText(patch.conduct, LIMITS.CONDUCT_MAX)
       : (existing.conduct ?? '');
+  const cleanParentName =
+    patch.parentName !== undefined
+      ? sanitizeText(patch.parentName, LIMITS.LEARNER_NAME_MAX)
+      : (existing.parentName ?? '');
   const cleanContactPhone =
     patch.contactPhone !== undefined
       ? sanitizeText(patch.contactPhone, LIMITS.PHONE_MAX)
@@ -785,6 +814,7 @@ export async function updateLearnerDetails(
     cleanGrade === existing.grade &&
     cleanNotes === existing.notes &&
     cleanConduct === (existing.conduct ?? '') &&
+    cleanParentName === (existing.parentName ?? '') &&
     cleanContactPhone === (existing.contactPhone ?? '') &&
     cleanContactEmail === (existing.contactEmail ?? '') &&
     cleanDaysPresent === (existing.daysPresent ?? 0) &&
@@ -799,6 +829,7 @@ export async function updateLearnerDetails(
     grade: cleanGrade,
     notes: cleanNotes,
     conduct: cleanConduct,
+    parentName: cleanParentName,
     contactPhone: cleanContactPhone,
     contactEmail: cleanContactEmail,
     updatedAt: serverTimestamp(),
@@ -819,6 +850,7 @@ export async function updateLearnerDetails(
       grade: cleanGrade,
       notes: cleanNotes,
       conduct: cleanConduct,
+      parentName: cleanParentName,
       contactPhone: cleanContactPhone,
       contactEmail: cleanContactEmail,
       daysPresent: cleanTotalDays > 0 || cleanDaysPresent > 0 ? cleanDaysPresent : null,
@@ -1066,6 +1098,8 @@ export async function restoreSchoolBackup(
     const cleanNotes = sanitizeMultiline(b.notes, LIMITS.NOTES_MAX);
     const hasConduct = typeof b.conduct === 'string' && b.conduct.trim().length > 0;
     const cleanConduct = hasConduct ? sanitizeText(b.conduct ?? '', LIMITS.CONDUCT_MAX) : '';
+    const hasParentName = typeof b.parentName === 'string' && b.parentName.trim().length > 0;
+    const cleanParentName = hasParentName ? sanitizeText(b.parentName ?? '', LIMITS.LEARNER_NAME_MAX) : '';
     const hasPhone = typeof b.contactPhone === 'string' && b.contactPhone.trim().length > 0;
     const cleanPhone = hasPhone ? sanitizeText(b.contactPhone ?? '', LIMITS.PHONE_MAX) : '';
     const hasEmail = typeof b.contactEmail === 'string' && b.contactEmail.trim().length > 0;
@@ -1089,6 +1123,7 @@ export async function restoreSchoolBackup(
         updatedAt: serverTimestamp(),
       };
       if (cleanConduct) data.conduct = cleanConduct;
+      if (cleanParentName) data.parentName = cleanParentName;
       if (cleanPhone) data.contactPhone = cleanPhone;
       if (cleanEmail) data.contactEmail = cleanEmail;
       if (cleanPresent !== null) data.daysPresent = cleanPresent;
@@ -1105,6 +1140,7 @@ export async function restoreSchoolBackup(
           grade: cleanGrade,
           notes: cleanNotes,
           conduct: cleanConduct,
+          parentName: cleanParentName,
           contactPhone: cleanPhone,
           contactEmail: cleanEmail,
           daysPresent: cleanPresent,
@@ -1116,6 +1152,7 @@ export async function restoreSchoolBackup(
       learnersCreated += 1;
     } else {
       const nextConduct = hasConduct ? cleanConduct : (prev.conduct ?? '');
+      const nextParentName = hasParentName ? cleanParentName : (prev.parentName ?? '');
       const nextPhone = hasPhone ? cleanPhone : (prev.contactPhone ?? '');
       const nextEmail = hasEmail ? cleanEmail : (prev.contactEmail ?? '');
       const nextPresent = hasPresent ? cleanPresent : (prev.daysPresent ?? null);
@@ -1126,6 +1163,7 @@ export async function restoreSchoolBackup(
         prev.grade !== cleanGrade ||
         prev.notes !== cleanNotes ||
         (hasConduct && (prev.conduct ?? '') !== nextConduct) ||
+        (hasParentName && (prev.parentName ?? '') !== nextParentName) ||
         (hasPhone && (prev.contactPhone ?? '') !== nextPhone) ||
         (hasEmail && (prev.contactEmail ?? '') !== nextEmail) ||
         (hasPresent && (prev.daysPresent ?? null) !== nextPresent) ||
@@ -1139,6 +1177,7 @@ export async function restoreSchoolBackup(
           updatedAt: serverTimestamp(),
         };
         if (hasConduct) data.conduct = nextConduct;
+        if (hasParentName) data.parentName = nextParentName;
         if (hasPhone) data.contactPhone = nextPhone;
         if (hasEmail) data.contactEmail = nextEmail;
         if (hasPresent) data.daysPresent = nextPresent;
@@ -1154,6 +1193,7 @@ export async function restoreSchoolBackup(
             grade: cleanGrade,
             notes: cleanNotes,
             conduct: nextConduct,
+            parentName: nextParentName,
             contactPhone: nextPhone,
             contactEmail: nextEmail,
             daysPresent: nextPresent,

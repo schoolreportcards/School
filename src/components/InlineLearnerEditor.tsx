@@ -56,6 +56,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     learner.totalDays !== null && learner.totalDays !== undefined ? String(learner.totalDays) : '',
   );
   const [conductDraft, setConductDraft] = useState(learner.conduct ?? '');
+  const [parentNameDraft, setParentNameDraft] = useState(learner.parentName ?? '');
   const [contactPhoneDraft, setContactPhoneDraft] = useState(learner.contactPhone ?? '');
   const [contactEmailDraft, setContactEmailDraft] = useState(learner.contactEmail ?? '');
   const [savingNotes, setSavingNotes] = useState(false);
@@ -78,6 +79,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
       learner.totalDays !== null && learner.totalDays !== undefined ? String(learner.totalDays) : '',
     );
     setConductDraft(learner.conduct ?? '');
+    setParentNameDraft(learner.parentName ?? '');
     setContactPhoneDraft(learner.contactPhone ?? '');
     setContactEmailDraft(learner.contactEmail ?? '');
   }, [
@@ -86,6 +88,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     learner.daysPresent,
     learner.totalDays,
     learner.conduct,
+    learner.parentName,
     learner.contactPhone,
     learner.contactEmail,
   ]);
@@ -100,6 +103,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     daysPresentDraft.trim() !== savedPresentStr ||
     totalDaysDraft.trim() !== savedTotalStr ||
     conductDraft.trim() !== (learner.conduct ?? '').trim() ||
+    parentNameDraft.trim() !== (learner.parentName ?? '').trim() ||
     contactPhoneDraft.trim() !== (learner.contactPhone ?? '').trim() ||
     contactEmailDraft.trim().toLowerCase() !== (learner.contactEmail ?? '').trim().toLowerCase();
 
@@ -134,6 +138,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
         daysPresent: parsedPresent,
         totalDays: parsedTotal,
         conduct: conductDraft,
+        parentName: parentNameDraft,
         contactPhone: contactPhoneDraft,
         contactEmail: cleanEmail,
       });
@@ -290,42 +295,65 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
         </div>
       </div>
 
-      {/* Off-card sharing contacts (never printed on report card) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label
-            htmlFor={`phone-${learner.id}`}
-            className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
-          >
-            Contact Phone / WhatsApp <span className="font-normal text-[var(--ink-muted)]">(not printed)</span>
-          </label>
-          <input
-            id={`phone-${learner.id}`}
-            type="tel"
-            maxLength={LIMITS.PHONE_MAX}
-            value={contactPhoneDraft}
-            onChange={(e) => setContactPhoneDraft(e.target.value)}
-            placeholder="e.g. 0971234567 or +260971234567"
-            className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-mono-num text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
-          />
+      {/* Off-card parent/guardian contacts for sending results (never printed on report card) */}
+      <div className="space-y-2">
+        <div className="text-xs font-medium text-[var(--ink-secondary)]">
+          Parent / Guardian Details <span className="font-normal text-[var(--ink-muted)]">(for sending results — not printed on report card)</span>
         </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label
+              htmlFor={`parent-name-${learner.id}`}
+              className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1"
+            >
+              Parent / Guardian Name
+            </label>
+            <input
+              id={`parent-name-${learner.id}`}
+              type="text"
+              maxLength={LIMITS.LEARNER_NAME_MAX}
+              value={parentNameDraft}
+              onChange={(e) => setParentNameDraft(e.target.value)}
+              placeholder="e.g. Mr. Mulenga"
+              className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
 
-        <div>
-          <label
-            htmlFor={`email-${learner.id}`}
-            className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
-          >
-            Contact Email <span className="font-normal text-[var(--ink-muted)]">(not printed)</span>
-          </label>
-          <input
-            id={`email-${learner.id}`}
-            type="email"
-            maxLength={LIMITS.EMAIL_MAX}
-            value={contactEmailDraft}
-            onChange={(e) => setContactEmailDraft(e.target.value)}
-            placeholder="e.g. name@example.com"
-            className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
-          />
+          <div>
+            <label
+              htmlFor={`phone-${learner.id}`}
+              className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1"
+            >
+              Parent Phone / WhatsApp
+            </label>
+            <input
+              id={`phone-${learner.id}`}
+              type="tel"
+              maxLength={LIMITS.PHONE_MAX}
+              value={contactPhoneDraft}
+              onChange={(e) => setContactPhoneDraft(e.target.value)}
+              placeholder="e.g. 0971234567"
+              className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-mono-num text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor={`email-${learner.id}`}
+              className="block text-[11px] font-medium text-[var(--ink-muted)] mb-1"
+            >
+              Parent Email
+            </label>
+            <input
+              id={`email-${learner.id}`}
+              type="email"
+              maxLength={LIMITS.EMAIL_MAX}
+              value={contactEmailDraft}
+              onChange={(e) => setContactEmailDraft(e.target.value)}
+              placeholder="e.g. parent@example.com"
+              className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
@@ -373,6 +401,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
                 setDaysPresentDraft(savedPresentStr);
                 setTotalDaysDraft(savedTotalStr);
                 setConductDraft(learner.conduct ?? '');
+                setParentNameDraft(learner.parentName ?? '');
                 setContactPhoneDraft(learner.contactPhone ?? '');
                 setContactEmailDraft(learner.contactEmail ?? '');
               }}
