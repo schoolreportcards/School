@@ -5,6 +5,7 @@ import {
   computeGradeLabel,
   CONDUCT_OPTIONS,
   type GradingScale,
+  isValidEmail,
   LIMITS,
   QUICK_COMMENT_TEMPLATES,
 } from '../lib/constants';
@@ -55,6 +56,8 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     learner.totalDays !== null && learner.totalDays !== undefined ? String(learner.totalDays) : '',
   );
   const [conductDraft, setConductDraft] = useState(learner.conduct ?? '');
+  const [contactPhoneDraft, setContactPhoneDraft] = useState(learner.contactPhone ?? '');
+  const [contactEmailDraft, setContactEmailDraft] = useState(learner.contactEmail ?? '');
   const [savingNotes, setSavingNotes] = useState(false);
 
   const [editingResultId, setEditingResultId] = useState<string | null>(null);
@@ -75,7 +78,17 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
       learner.totalDays !== null && learner.totalDays !== undefined ? String(learner.totalDays) : '',
     );
     setConductDraft(learner.conduct ?? '');
-  }, [learner.id, learner.notes, learner.daysPresent, learner.totalDays, learner.conduct]);
+    setContactPhoneDraft(learner.contactPhone ?? '');
+    setContactEmailDraft(learner.contactEmail ?? '');
+  }, [
+    learner.id,
+    learner.notes,
+    learner.daysPresent,
+    learner.totalDays,
+    learner.conduct,
+    learner.contactPhone,
+    learner.contactEmail,
+  ]);
 
   const savedPresentStr =
     learner.daysPresent !== null && learner.daysPresent !== undefined ? String(learner.daysPresent) : '';
@@ -86,13 +99,16 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
     notesDraft.trim() !== learner.notes.trim() ||
     daysPresentDraft.trim() !== savedPresentStr ||
     totalDaysDraft.trim() !== savedTotalStr ||
-    conductDraft.trim() !== (learner.conduct ?? '').trim();
+    conductDraft.trim() !== (learner.conduct ?? '').trim() ||
+    contactPhoneDraft.trim() !== (learner.contactPhone ?? '').trim() ||
+    contactEmailDraft.trim().toLowerCase() !== (learner.contactEmail ?? '').trim().toLowerCase();
 
   const handleSaveDetails = async () => {
     const rawPresent = daysPresentDraft.trim();
     const rawTotal = totalDaysDraft.trim();
     const parsedPresent = rawPresent === '' ? null : Math.round(Number(rawPresent));
     const parsedTotal = rawTotal === '' ? null : Math.round(Number(rawTotal));
+    const cleanEmail = contactEmailDraft.trim().toLowerCase();
 
     if (parsedPresent !== null && (!Number.isFinite(parsedPresent) || parsedPresent < 0 || parsedPresent > LIMITS.DAYS_MAX)) {
       onNotify(`Days present must be between 0 and ${LIMITS.DAYS_MAX}.`, 'error');
@@ -106,6 +122,10 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
       onNotify('Days present cannot be greater than total school days.', 'error');
       return;
     }
+    if (cleanEmail && !isValidEmail(cleanEmail)) {
+      onNotify('Enter a valid contact email address or leave it blank.', 'error');
+      return;
+    }
 
     setSavingNotes(true);
     try {
@@ -114,9 +134,11 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
         daysPresent: parsedPresent,
         totalDays: parsedTotal,
         conduct: conductDraft,
+        contactPhone: contactPhoneDraft,
+        contactEmail: cleanEmail,
       });
       onLearnerUpdated(updated);
-      onNotify('Comment, attendance, and conduct saved.', 'success');
+      onNotify('Learner details saved.', 'success');
     } catch (err) {
       onNotify(parseFriendlyError(err), 'error');
     } finally {
@@ -268,6 +290,45 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
         </div>
       </div>
 
+      {/* Off-card sharing contacts (never printed on report card) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label
+            htmlFor={`phone-${learner.id}`}
+            className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
+          >
+            Contact Phone / WhatsApp <span className="font-normal text-[var(--ink-muted)]">(not printed)</span>
+          </label>
+          <input
+            id={`phone-${learner.id}`}
+            type="tel"
+            maxLength={LIMITS.PHONE_MAX}
+            value={contactPhoneDraft}
+            onChange={(e) => setContactPhoneDraft(e.target.value)}
+            placeholder="e.g. 0971234567 or +260971234567"
+            className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-mono-num text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor={`email-${learner.id}`}
+            className="block text-xs font-medium text-[var(--ink-secondary)] mb-1"
+          >
+            Contact Email <span className="font-normal text-[var(--ink-muted)]">(not printed)</span>
+          </label>
+          <input
+            id={`email-${learner.id}`}
+            type="email"
+            maxLength={LIMITS.EMAIL_MAX}
+            value={contactEmailDraft}
+            onChange={(e) => setContactEmailDraft(e.target.value)}
+            placeholder="e.g. name@example.com"
+            className="w-full min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
+      </div>
+
       {/* General Comment + Quick Templates */}
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
@@ -312,6 +373,8 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
                 setDaysPresentDraft(savedPresentStr);
                 setTotalDaysDraft(savedTotalStr);
                 setConductDraft(learner.conduct ?? '');
+                setContactPhoneDraft(learner.contactPhone ?? '');
+                setContactEmailDraft(learner.contactEmail ?? '');
               }}
               className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
             >

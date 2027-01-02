@@ -27,6 +27,8 @@ export interface Learner {
   daysPresent?: number | null;
   totalDays?: number | null;
   conduct?: string;
+  contactPhone?: string;
+  contactEmail?: string;
   createdAt?: number | null;
   updatedAt?: number | null;
 }

@@ -70,6 +70,8 @@ function mapLearner(id: string, schoolId: string, data: DocumentData): Learner {
     daysPresent: typeof data.daysPresent === 'number' && Number.isFinite(data.daysPresent) ? data.daysPresent : null,
     totalDays: typeof data.totalDays === 'number' && Number.isFinite(data.totalDays) ? data.totalDays : null,
     conduct: typeof data.conduct === 'string' ? data.conduct : '',
+    contactPhone: typeof data.contactPhone === 'string' ? data.contactPhone : '',
+    contactEmail: typeof data.contactEmail === 'string' ? data.contactEmail : '',
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
   };
@@ -745,7 +747,7 @@ export async function addLearnersBulk(schoolId: string, names: string[], grade: 
 
 export async function updateLearnerDetails(
   existing: Learner,
-  patch: Partial<Pick<Learner, 'name' | 'grade' | 'notes' | 'daysPresent' | 'totalDays' | 'conduct'>>,
+  patch: Partial<Pick<Learner, 'name' | 'grade' | 'notes' | 'daysPresent' | 'totalDays' | 'conduct' | 'contactPhone' | 'contactEmail'>>,
 ): Promise<Learner> {
   const cleanName = patch.name !== undefined ? sanitizeText(patch.name, LIMITS.LEARNER_NAME_MAX) : existing.name;
   const cleanGrade = patch.grade !== undefined ? sanitizeText(patch.grade, LIMITS.GRADE_MAX) : existing.grade;
@@ -754,6 +756,14 @@ export async function updateLearnerDetails(
     patch.conduct !== undefined
       ? sanitizeText(patch.conduct, LIMITS.CONDUCT_MAX)
       : (existing.conduct ?? '');
+  const cleanContactPhone =
+    patch.contactPhone !== undefined
+      ? sanitizeText(patch.contactPhone, LIMITS.PHONE_MAX)
+      : (existing.contactPhone ?? '');
+  const cleanContactEmail =
+    patch.contactEmail !== undefined
+      ? sanitizeText(patch.contactEmail, LIMITS.EMAIL_MAX).toLowerCase()
+      : (existing.contactEmail ?? '');
 
   const rawTotal = patch.totalDays !== undefined ? patch.totalDays : existing.totalDays;
   const rawPresent = patch.daysPresent !== undefined ? patch.daysPresent : existing.daysPresent;
@@ -775,6 +785,8 @@ export async function updateLearnerDetails(
     cleanGrade === existing.grade &&
     cleanNotes === existing.notes &&
     cleanConduct === (existing.conduct ?? '') &&
+    cleanContactPhone === (existing.contactPhone ?? '') &&
+    cleanContactEmail === (existing.contactEmail ?? '') &&
     cleanDaysPresent === (existing.daysPresent ?? 0) &&
     cleanTotalDays === (existing.totalDays ?? 0)
   ) {
@@ -787,6 +799,8 @@ export async function updateLearnerDetails(
     grade: cleanGrade,
     notes: cleanNotes,
     conduct: cleanConduct,
+    contactPhone: cleanContactPhone,
+    contactEmail: cleanContactEmail,
     updatedAt: serverTimestamp(),
   };
 
@@ -805,6 +819,8 @@ export async function updateLearnerDetails(
       grade: cleanGrade,
       notes: cleanNotes,
       conduct: cleanConduct,
+      contactPhone: cleanContactPhone,
+      contactEmail: cleanContactEmail,
       daysPresent: cleanTotalDays > 0 || cleanDaysPresent > 0 ? cleanDaysPresent : null,
       totalDays: cleanTotalDays > 0 || cleanDaysPresent > 0 ? cleanTotalDays : null,
       updatedAt: Date.now(),
@@ -1050,6 +1066,10 @@ export async function restoreSchoolBackup(
     const cleanNotes = sanitizeMultiline(b.notes, LIMITS.NOTES_MAX);
     const hasConduct = typeof b.conduct === 'string' && b.conduct.trim().length > 0;
     const cleanConduct = hasConduct ? sanitizeText(b.conduct ?? '', LIMITS.CONDUCT_MAX) : '';
+    const hasPhone = typeof b.contactPhone === 'string' && b.contactPhone.trim().length > 0;
+    const cleanPhone = hasPhone ? sanitizeText(b.contactPhone ?? '', LIMITS.PHONE_MAX) : '';
+    const hasEmail = typeof b.contactEmail === 'string' && b.contactEmail.trim().length > 0;
+    const cleanEmail = hasEmail ? sanitizeText(b.contactEmail ?? '', LIMITS.EMAIL_MAX).toLowerCase() : '';
     const hasTotal = typeof b.totalDays === 'number' && Number.isFinite(b.totalDays);
     const hasPresent = typeof b.daysPresent === 'number' && Number.isFinite(b.daysPresent);
     const cleanTotal = hasTotal ? Math.min(LIMITS.DAYS_MAX, Math.max(0, Math.round(b.totalDays!))) : null;
@@ -1069,6 +1089,8 @@ export async function restoreSchoolBackup(
         updatedAt: serverTimestamp(),
       };
       if (cleanConduct) data.conduct = cleanConduct;
+      if (cleanPhone) data.contactPhone = cleanPhone;
+      if (cleanEmail) data.contactEmail = cleanEmail;
       if (cleanPresent !== null) data.daysPresent = cleanPresent;
       if (cleanTotal !== null) data.totalDays = cleanTotal;
 
@@ -1083,6 +1105,8 @@ export async function restoreSchoolBackup(
           grade: cleanGrade,
           notes: cleanNotes,
           conduct: cleanConduct,
+          contactPhone: cleanPhone,
+          contactEmail: cleanEmail,
           daysPresent: cleanPresent,
           totalDays: cleanTotal,
           createdAt: now,
@@ -1092,6 +1116,8 @@ export async function restoreSchoolBackup(
       learnersCreated += 1;
     } else {
       const nextConduct = hasConduct ? cleanConduct : (prev.conduct ?? '');
+      const nextPhone = hasPhone ? cleanPhone : (prev.contactPhone ?? '');
+      const nextEmail = hasEmail ? cleanEmail : (prev.contactEmail ?? '');
       const nextPresent = hasPresent ? cleanPresent : (prev.daysPresent ?? null);
       const nextTotal = hasTotal ? cleanTotal : (prev.totalDays ?? null);
 
@@ -1100,6 +1126,8 @@ export async function restoreSchoolBackup(
         prev.grade !== cleanGrade ||
         prev.notes !== cleanNotes ||
         (hasConduct && (prev.conduct ?? '') !== nextConduct) ||
+        (hasPhone && (prev.contactPhone ?? '') !== nextPhone) ||
+        (hasEmail && (prev.contactEmail ?? '') !== nextEmail) ||
         (hasPresent && (prev.daysPresent ?? null) !== nextPresent) ||
         (hasTotal && (prev.totalDays ?? null) !== nextTotal);
 
@@ -1111,6 +1139,8 @@ export async function restoreSchoolBackup(
           updatedAt: serverTimestamp(),
         };
         if (hasConduct) data.conduct = nextConduct;
+        if (hasPhone) data.contactPhone = nextPhone;
+        if (hasEmail) data.contactEmail = nextEmail;
         if (hasPresent) data.daysPresent = nextPresent;
         if (hasTotal) data.totalDays = nextTotal;
 
@@ -1124,6 +1154,8 @@ export async function restoreSchoolBackup(
             grade: cleanGrade,
             notes: cleanNotes,
             conduct: nextConduct,
+            contactPhone: nextPhone,
+            contactEmail: nextEmail,
             daysPresent: nextPresent,
             totalDays: nextTotal,
             updatedAt: now,

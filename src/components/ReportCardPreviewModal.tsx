@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Pencil, Printer } from 'lucide-react';
+import { Copy, Download, Mail, MessageCircle, MessageSquare, Pencil, Printer } from 'lucide-react';
 import {
   calculatePercentage,
   formatAssessmentTitleForReport,
@@ -8,6 +8,13 @@ import {
 } from '../lib/constants';
 import { exportLearnerReportCardPdf } from '../lib/pdfExport';
 import { computeTermProgression } from '../lib/ranking';
+import {
+  buildEmailSubject,
+  buildMailtoUrl,
+  buildResultSummaryText,
+  buildSmsUrl,
+  buildWhatsAppUrl,
+} from '../lib/shareUtils';
 import type { AssessmentResult, Learner, RankedLearner, School } from '../lib/types';
 import { InlineLearnerEditor } from './InlineLearnerEditor';
 import { ModalShell } from './ModalShell';
@@ -71,6 +78,26 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
   const termProgression = computeTermProgression(entry.learner.id, allResults);
   const populatedTerms = termProgression.filter((t) => t.averagePercent !== null);
   const showProgression = populatedTerms.length >= 2;
+
+  const shareSummaryText = buildResultSummaryText(school, entry, termLabel, rankedCount);
+  const smsSummaryText = buildResultSummaryText(school, entry, termLabel, rankedCount, { compact: true });
+  const whatsAppHref = buildWhatsAppUrl(entry.learner.contactPhone, shareSummaryText);
+  const smsHref = buildSmsUrl(entry.learner.contactPhone, smsSummaryText);
+  const mailtoHref = buildMailtoUrl(
+    entry.learner.contactEmail,
+    buildEmailSubject(school, entry, termLabel),
+    shareSummaryText,
+  );
+
+  const handleCopySummary = async () => {
+    const plain = shareSummaryText.replace(/^\*(.+)\*$/gm, '$1');
+    try {
+      await navigator.clipboard.writeText(plain);
+      onNotify(`Copied result summary for ${entry.learner.name}.`, 'success');
+    } catch {
+      onNotify('Could not copy automatically. Select and copy from the report.', 'error');
+    }
+  };
 
   return (
     <ModalShell
@@ -322,6 +349,54 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
             </div>
           </div>
         </section>
+
+        {/* Free one-click sharing bar (hidden when printing) */}
+        <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 px-4 py-3">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-[var(--ink)]">Share Results</div>
+            <p className="text-[11px] text-[var(--ink-muted)] truncate">
+              {entry.learner.contactPhone || entry.learner.contactEmail
+                ? [entry.learner.contactPhone, entry.learner.contactEmail].filter(Boolean).join(' · ')
+                : 'Opens your app with a ready summary. Save phone or email in Edit to pre-fill recipient.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href={whatsAppHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>WhatsApp</span>
+            </a>
+            <a
+              href={mailtoHref}
+              onClick={() =>
+                onNotify('Opening email draft — download the PDF above if you want to attach it.', 'info')
+              }
+              className="inline-flex items-center gap-1.5 min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors"
+            >
+              <Mail className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+              <span>Email</span>
+            </a>
+            <a
+              href={smsHref}
+              className="inline-flex items-center gap-1.5 min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] transition-colors"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
+              <span>SMS</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => void handleCopySummary()}
+              className="inline-flex items-center gap-1.5 min-h-[36px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] transition-colors"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Copy</span>
+            </button>
+          </div>
+        </div>
 
         {/* Inline Edit / Comment / Delete controls hidden in print */}
         {showEditor ? (

@@ -18,6 +18,8 @@ export interface BackupLearner {
   daysPresent?: number | null;
   totalDays?: number | null;
   conduct?: string;
+  contactPhone?: string;
+  contactEmail?: string;
 }
 
 export interface BackupResult {
@@ -110,6 +112,8 @@ export function exportSchoolBackupJson(
       ...(l.daysPresent !== null && l.daysPresent !== undefined ? { daysPresent: l.daysPresent } : {}),
       ...(l.totalDays !== null && l.totalDays !== undefined ? { totalDays: l.totalDays } : {}),
       ...(l.conduct ? { conduct: l.conduct } : {}),
+      ...(l.contactPhone ? { contactPhone: l.contactPhone } : {}),
+      ...(l.contactEmail ? { contactEmail: l.contactEmail } : {}),
     })),
     results: results.map((r) => ({
       id: r.id,
@@ -155,6 +159,8 @@ export function exportSchoolBackupCsv(
     'Feedback',
     'Attendance',
     'Conduct',
+    'Contact Phone',
+    'Contact Email',
     'General Comment',
   ];
 
@@ -170,10 +176,12 @@ export function exportSchoolBackupCsv(
         ? `${learner.daysPresent ?? 0}/${learner.totalDays}`
         : '';
     const conduct = learner.conduct ?? '';
+    const contactPhone = learner.contactPhone ?? '';
+    const contactEmail = learner.contactEmail ?? '';
     const learnerResults = resultsByLearner.get(learner.id) ?? [];
     if (learnerResults.length === 0) {
       rows.push(
-        [learner.name, learner.grade, '', '', '', '', '', '', '', '', attendance, conduct, learner.notes]
+        [learner.name, learner.grade, '', '', '', '', '', '', '', '', attendance, conduct, contactPhone, contactEmail, learner.notes]
           .map(csvCell)
           .join(','),
       );
@@ -196,6 +204,8 @@ export function exportSchoolBackupCsv(
           r.feedback,
           attendance,
           conduct,
+          contactPhone,
+          contactEmail,
           learner.notes,
         ]
           .map(csvCell)
@@ -269,6 +279,8 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupSummary
         )
       : undefined;
     const conductRaw = typeof rec.conduct === 'string' ? sanitizeText(rec.conduct, LIMITS.CONDUCT_MAX) : '';
+    const contactPhoneRaw = typeof rec.contactPhone === 'string' ? sanitizeText(rec.contactPhone, LIMITS.PHONE_MAX) : '';
+    const contactEmailRaw = typeof rec.contactEmail === 'string' ? sanitizeText(rec.contactEmail, LIMITS.EMAIL_MAX).toLowerCase() : '';
 
     learners.push({
       id,
@@ -278,6 +290,8 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupSummary
       ...(daysPresentRaw !== undefined ? { daysPresent: daysPresentRaw } : {}),
       ...(totalDaysRaw !== undefined ? { totalDays: totalDaysRaw } : {}),
       ...(conductRaw ? { conduct: conductRaw } : {}),
+      ...(contactPhoneRaw ? { contactPhone: contactPhoneRaw } : {}),
+      ...(contactEmailRaw ? { contactEmail: contactEmailRaw } : {}),
     });
   }
 
