@@ -456,7 +456,7 @@ function drawReportCardPage(
 
   // Signature Lines (strictly Head Teacher bottom-left, Class Teacher bottom-right; NO Parent/Guardian field)
   const lineY = pageHeight - 28;
-  const lineWidth = 66;
+  const lineWidth = 48;
 
   // Bottom-Left: Head Teacher (+ optional uploaded signature)
   if (school.headTeacherSignatureDataUrl) {
@@ -637,12 +637,13 @@ export function exportClassRankingPdf(
 
   // Footer signature lines on final page
   const lineY = pageHeight - 16;
+  const footerLineWidth = 46;
   if (school.headTeacherSignatureDataUrl) {
-    addFittedDataUrlImage(doc, school.headTeacherSignatureDataUrl, marginX, lineY - 1, 60, 12, 'center');
+    addFittedDataUrlImage(doc, school.headTeacherSignatureDataUrl, marginX, lineY - 1, footerLineWidth, 12, 'center');
   }
   doc.setDrawColor(...ink);
   doc.setLineWidth(0.35);
-  doc.line(marginX, lineY, marginX + 60, lineY);
+  doc.line(marginX, lineY, marginX + footerLineWidth, lineY);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...ink);
@@ -652,9 +653,9 @@ export function exportClassRankingPdf(
     addFittedDataUrlImage(doc, school.dateStampDataUrl, (pageWidth - 30) / 2, lineY + 6, 30, 18, 'center');
   }
 
-  const rightStart = pageWidth - marginX - 60;
+  const rightStart = pageWidth - marginX - footerLineWidth;
   if (school.classTeacherSignatureDataUrl) {
-    addFittedDataUrlImage(doc, school.classTeacherSignatureDataUrl, rightStart, lineY - 1, 60, 12, 'center');
+    addFittedDataUrlImage(doc, school.classTeacherSignatureDataUrl, rightStart, lineY - 1, footerLineWidth, 12, 'center');
   }
   doc.line(rightStart, lineY, pageWidth - marginX, lineY);
   doc.text('Class Teacher', rightStart, lineY + 4.5);

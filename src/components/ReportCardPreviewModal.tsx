@@ -437,7 +437,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
               school.dateStampDataUrl ? 'grid-cols-2 sm:grid-cols-[1fr_auto_1fr]' : 'grid-cols-2 sm:gap-16'
             }`}
           >
-            <div>
+            <div className="w-full max-w-[168px]">
               <div className="border-b border-[var(--ink)] h-12 flex items-end justify-center pb-0.5">
                 {school.headTeacherSignatureDataUrl ? (
                   <img
@@ -461,7 +461,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
                 />
               </div>
             ) : null}
-            <div>
+            <div className="w-full max-w-[168px] ml-auto">
               <div className="border-b border-[var(--ink)] h-12 flex items-end justify-center pb-0.5">
                 {school.classTeacherSignatureDataUrl ? (
                   <img
