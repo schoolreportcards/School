@@ -438,12 +438,12 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
             }`}
           >
             <div>
-              <div className="border-b border-[var(--ink)] h-12 flex items-end pb-0.5">
+              <div className="border-b border-[var(--ink)] h-12 flex items-end justify-center pb-0.5">
                 {school.headTeacherSignatureDataUrl ? (
                   <img
                     src={school.headTeacherSignatureDataUrl}
                     alt="Head Teacher signature"
-                    className="max-h-11 max-w-[180px] object-contain object-left-bottom dark:bg-white/95 dark:rounded-sm dark:px-1 print:bg-transparent print:p-0"
+                    className="max-h-11 max-w-full object-contain object-bottom dark:bg-white/95 dark:rounded-sm dark:px-1 print:bg-transparent print:p-0"
                   />
                 ) : null}
               </div>
@@ -462,12 +462,12 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
               </div>
             ) : null}
             <div>
-              <div className="border-b border-[var(--ink)] h-12 flex items-end pb-0.5">
+              <div className="border-b border-[var(--ink)] h-12 flex items-end justify-center pb-0.5">
                 {school.classTeacherSignatureDataUrl ? (
                   <img
                     src={school.classTeacherSignatureDataUrl}
                     alt="Class Teacher signature"
-                    className="max-h-11 max-w-[180px] object-contain object-left-bottom dark:bg-white/95 dark:rounded-sm dark:px-1 print:bg-transparent print:p-0"
+                    className="max-h-11 max-w-full object-contain object-bottom dark:bg-white/95 dark:rounded-sm dark:px-1 print:bg-transparent print:p-0"
                   />
                 ) : null}
               </div>
