@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { calculatePercentage, formatOrdinal } from './constants';
+import { calculatePercentage, formatAssessmentTitleForReport, formatOrdinal } from './constants';
 import { computeTermProgression } from './ranking';
 import type { AssessmentResult, RankedLearner, School } from './types';
 
@@ -183,7 +183,7 @@ function drawReportCardPage(
     const pct = calculatePercentage(r.score, r.maxScore);
     return [
       r.subject,
-      r.title,
+      formatAssessmentTitleForReport(r.title, r.term, termLabel),
       `${r.score} / ${r.maxScore}`,
       `${pct.toFixed(1)}%`,
       r.gradeLabel,

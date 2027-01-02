@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { Download, Pencil, Printer } from 'lucide-react';
-import { calculatePercentage, formatOrdinal, type GradingScale } from '../lib/constants';
+import {
+  calculatePercentage,
+  formatAssessmentTitleForReport,
+  formatOrdinal,
+  type GradingScale,
+} from '../lib/constants';
 import { exportLearnerReportCardPdf } from '../lib/pdfExport';
 import { computeTermProgression } from '../lib/ranking';
 import type { AssessmentResult, Learner, RankedLearner, School } from '../lib/types';
@@ -219,7 +224,9 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
                     return (
                       <tr key={r.id}>
                         <td className="py-2.5 pr-3 font-medium text-[var(--ink)]">{r.subject}</td>
-                        <td className="py-2.5 pr-3 text-xs text-[var(--ink-secondary)]">{r.title}</td>
+                        <td className="py-2.5 pr-3 text-xs text-[var(--ink-secondary)]">
+                          {formatAssessmentTitleForReport(r.title, r.term, termLabel)}
+                        </td>
                         <td className="py-2.5 pr-3 text-right font-mono-num text-xs whitespace-nowrap">
                           {r.score} / {r.maxScore}
                         </td>

@@ -157,6 +157,22 @@ export function ensureTermPrefix(title: string, term: AcademicTerm): string {
   return `${prefix}${cleaned}`.slice(0, LIMITS.TITLE_MAX);
 }
 
+/**
+ * Removes the redundant "Term X - " prefix when a report card is scoped to a single term,
+ * while keeping it when viewing "All Terms" so rows remain distinguishable.
+ */
+export function formatAssessmentTitleForReport(
+  title: string,
+  term: AcademicTerm,
+  termLabel: string,
+): string {
+  const cleaned = title.trim();
+  if (!cleaned || termLabel === 'All Terms') return cleaned;
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const stripped = cleaned.replace(new RegExp(`^${escaped}\\s*[-:]\\s*`, 'i'), '').trim();
+  return stripped || cleaned;
+}
+
 export function calculatePercentage(score: number, maxScore: number): number {
   if (!Number.isFinite(score) || !Number.isFinite(maxScore) || maxScore <= 0) return 0;
   return Math.round(((score / maxScore) * 100) * 10) / 10;
