@@ -28,6 +28,66 @@ export function normalizeSmsPhone(raw: string): string {
   return raw.trim().replace(/[^\d+]/g, '');
 }
 
+export const SMS_SINGLE_LIMIT = 160;
+
+const SUBJECT_ABBR: Record<string, string> = {
+  mathematics: 'Math',
+  'additional mathematics': 'AddM',
+  'english language': 'Eng',
+  'literature in english': 'Lit',
+  biology: 'Bio',
+  chemistry: 'Chem',
+  physics: 'Phys',
+  'integrated science': 'ISci',
+  science: 'Sci',
+  'civic education': 'Civ',
+  geography: 'Geo',
+  history: 'Hist',
+  'religious education': 'RE',
+  commerce: 'Comm',
+  'principles of accounts': 'Accts',
+  'business studies': 'Bus',
+  'computer studies': 'Comp',
+  'agricultural science': 'Agric',
+  'social studies': 'Soc',
+  'zambian languages': 'ZLang',
+  french: 'Fr',
+  'art and design': 'Art',
+  'design and technology': 'D&T',
+  'home economics': 'HE',
+  'food and nutrition': 'F&N',
+  'physical education': 'PE',
+  'musical arts': 'Mus',
+};
+
+function shortSubject(subject: string): string {
+  const key = subject.trim().toLowerCase();
+  if (SUBJECT_ABBR[key]) return SUBJECT_ABBR[key];
+  const compact = subject.trim().replace(/[^a-zA-Z0-9]/g, '');
+  return compact.slice(0, 5) || subject.trim().slice(0, 5);
+}
+
+function shortTerm(termLabel: string): string {
+  const m = /^term\s*(\d)$/i.exec(termLabel.trim());
+  if (m) return `T${m[1]}`;
+  if (termLabel === 'All Terms') return 'All';
+  return termLabel.trim().slice(0, 6);
+}
+
+function shortGrade(grade: string): string {
+  const m = /^grade\s*(\d+.*)$/i.exec(grade.trim());
+  if (m) return `G${m[1].replace(/\s+/g, '')}`;
+  const fm = /^form\s*(\d+.*)$/i.exec(grade.trim());
+  if (fm) return `F${fm[1].replace(/\s+/g, '')}`;
+  return grade.trim().slice(0, 6);
+}
+
+export function getSmsSegmentInfo(text: string): { chars: number; segments: number } {
+  const chars = text.length;
+  if (chars <= SMS_SINGLE_LIMIT) return { chars, segments: 1 };
+  return { chars, segments: Math.ceil(chars / 153) };
+}
+
 export function buildResultSummaryText(
   school: School,
   entry: RankedLearner,
@@ -47,28 +107,51 @@ export function buildResultSummaryText(
       ? `${entry.averagePercent.toFixed(1)}% (${entry.gradeLabel})`
       : '—';
 
+  if (compact) {
+    const avgShort = entry.averagePercent !== null ? `${Math.round(entry.averagePercent)}%` : '-';
+    const posShort =
+      entry.rank !== null && rankedCount > 0
+        ? `${entry.rank}/${rankedCount}`
+        : '-';
+    const schoolShort = school.name.trim().slice(0, 22);
+    const nameShort = entry.learner.name.trim().slice(0, 24);
+    const header = `${schoolShort} ${shortTerm(termLabel)}\n${nameShort} (${shortGrade(entry.learner.grade)})\nAvg:${avgShort} Pos:${posShort}`;
+
+    if (entry.results.length === 0) {
+      return `${header}\nNo marks yet.`.slice(0, SMS_SINGLE_LIMIT);
+    }
+
+    // Try full abbreviated subject scores (no %) first; drop trailing items with +N if needed to stay <= 160 chars
+    const tokens = entry.results.map(
+      (r) => `${shortSubject(r.subject)}:${Math.round(calculatePercentage(r.score, r.maxScore))}`,
+    );
+    const fullBody = `${header}\n${tokens.join(' ')}`;
+    if (fullBody.length <= SMS_SINGLE_LIMIT) {
+      return fullBody;
+    }
+
+    const kept: string[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const remaining = tokens.length - (i + 1);
+      const suffix = remaining > 0 ? ` +${remaining}` : '';
+      const candidate = `${header}\n${[...kept, tokens[i]].join(' ')}${suffix}`;
+      if (candidate.length <= SMS_SINGLE_LIMIT) {
+        kept.push(tokens[i]);
+      } else {
+        break;
+      }
+    }
+
+    if (kept.length === 0) {
+      return header.slice(0, SMS_SINGLE_LIMIT);
+    }
+    const left = tokens.length - kept.length;
+    return `${header}\n${kept.join(' ')}${left > 0 ? ` +${left}` : ''}`.slice(0, SMS_SINGLE_LIMIT);
+  }
+
   const parentGreeting = entry.learner.parentName?.trim()
     ? `Dear ${entry.learner.parentName.trim()},`
     : 'Dear Parent/Guardian,';
-
-  if (compact) {
-    const subjectLine = entry.results
-      .map((r) => {
-        const pct = calculatePercentage(r.score, r.maxScore);
-        return `${r.subject}: ${pct.toFixed(0)}% (${r.gradeLabel})`;
-      })
-      .join(', ');
-
-    const parts = [
-      parentGreeting,
-      `${school.name} - ${fullTermHeading}`,
-      `${entry.learner.name} (${entry.learner.grade})`,
-      `Avg: ${avgText} | Pos: ${positionText}`,
-    ];
-    if (subjectLine) parts.push(subjectLine);
-    if (school.nextTermDate?.trim()) parts.push(`Next term: ${school.nextTermDate}`);
-    return parts.join('\n');
-  }
 
   const lines: string[] = [
     `*${school.name}*`,

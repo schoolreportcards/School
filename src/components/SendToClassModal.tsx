@@ -18,7 +18,9 @@ import {
   buildResultSummaryText,
   buildSmsUrl,
   buildWhatsAppUrl,
+  getSmsSegmentInfo,
   normalizeWhatsAppPhone,
+  SMS_SINGLE_LIMIT,
 } from '../lib/shareUtils';
 import type { Learner, RankedLearner, School } from '../lib/types';
 import type { ShareChannel } from './ConfirmSendModal';
@@ -421,6 +423,16 @@ export const SendToClassModal: React.FC<SendToClassModalProps> = ({
             {missingRecipient ? (
               <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/30 p-2.5 text-xs text-[var(--ink-secondary)]">
                 No {channel === 'email' ? 'parent email' : 'parent phone number'} saved for {activeEntry.learner.name}. You can click <strong>Skip</strong> or still open {channelMeta.label} to pick manually.
+              </div>
+            ) : null}
+
+            {channel === 'sms' ? (
+              <div className="flex items-center justify-between text-[11px] text-[var(--ink-muted)] font-mono-num">
+                <span>Short SMS format</span>
+                <span>
+                  {getSmsSegmentInfo(previewText).chars}/{SMS_SINGLE_LIMIT} chars ·{' '}
+                  {getSmsSegmentInfo(previewText).segments} SMS
+                </span>
               </div>
             ) : null}
 

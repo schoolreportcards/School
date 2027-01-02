@@ -6,7 +6,9 @@ import {
   buildResultSummaryText,
   buildSmsUrl,
   buildWhatsAppUrl,
+  getSmsSegmentInfo,
   normalizeWhatsAppPhone,
+  SMS_SINGLE_LIMIT,
 } from '../lib/shareUtils';
 import type { Learner, RankedLearner, School } from '../lib/types';
 import { ModalShell } from './ModalShell';
@@ -227,8 +229,16 @@ export const ConfirmSendModal: React.FC<ConfirmSendModalProps> = ({
 
         {/* Exact Message Preview */}
         <div>
-          <div className="text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-            Exact message that will be sent ({entry.results.length} mark{entry.results.length === 1 ? '' : 's'})
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
+            <span>
+              Exact message that will be sent ({entry.results.length} mark{entry.results.length === 1 ? '' : 's'})
+            </span>
+            {channel === 'sms' ? (
+              <span className="font-mono-num text-[11px] text-[var(--ink-muted)]">
+                {getSmsSegmentInfo(previewText).chars}/{SMS_SINGLE_LIMIT} chars ·{' '}
+                {getSmsSegmentInfo(previewText).segments} SMS
+              </span>
+            ) : null}
           </div>
           <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 font-sans text-xs text-[var(--ink)] leading-relaxed">
             {previewText}
