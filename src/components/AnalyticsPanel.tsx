@@ -104,7 +104,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
               <thead className="bg-[var(--surface-muted)]/70 text-xs font-medium text-[var(--ink-secondary)]">
                 <tr>
                   <th className="py-2.5 px-3 border-b border-[var(--border)]">Subject</th>
-                  <th className="py-2.5 px-3 border-b border-[var(--border)] text-right">Learners</th>
+                  <th className="py-2.5 px-3 border-b border-[var(--border)] text-right">Pupils</th>
                   <th className="py-2.5 px-3 border-b border-[var(--border)] text-right">Average</th>
                   <th className="py-2.5 px-3 border-b border-[var(--border)] text-right">Pass Rate</th>
                   <th className="py-2.5 px-3 border-b border-[var(--border)] text-right">Highest</th>

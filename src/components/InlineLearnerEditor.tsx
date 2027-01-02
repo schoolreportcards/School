@@ -143,7 +143,7 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
         contactEmail: cleanEmail,
       });
       onLearnerUpdated(updated);
-      onNotify('Learner details saved.', 'success');
+      onNotify('Pupil details saved.', 'success');
     } catch (err) {
       onNotify(parseFriendlyError(err), 'error');
     } finally {

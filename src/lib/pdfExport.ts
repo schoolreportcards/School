@@ -12,6 +12,37 @@ function safeFileName(value: string): string {
     .slice(0, 60) || 'report';
 }
 
+function addFittedDataUrlImage(
+  doc: jsPDF,
+  dataUrl: string | undefined,
+  boxX: number,
+  boxBottomY: number,
+  maxW: number,
+  maxH: number,
+  align: 'left' | 'center' = 'left',
+): void {
+  if (!dataUrl) return;
+  const isPng = dataUrl.startsWith('data:image/png;base64,');
+  const isJpeg = dataUrl.startsWith('data:image/jpeg;base64,');
+  if (!isPng && !isJpeg) return;
+  const format = isPng ? 'PNG' : 'JPEG';
+  try {
+    const props = doc.getImageProperties(dataUrl);
+    const ratio = props.width > 0 && props.height > 0 ? props.width / props.height : 1;
+    let drawW = maxW;
+    let drawH = drawW / ratio;
+    if (drawH > maxH) {
+      drawH = maxH;
+      drawW = drawH * ratio;
+    }
+    const drawX = align === 'center' ? boxX + (maxW - drawW) / 2 : boxX;
+    const drawY = boxBottomY - drawH;
+    doc.addImage(dataUrl, format, drawX, drawY, drawW, drawH);
+  } catch {
+    // Ignore malformed image data URLs
+  }
+}
+
 function drawReportCardPage(
   doc: jsPDF,
   school: School,
@@ -96,7 +127,7 @@ function drawReportCardPage(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...accent);
-  doc.text(`LEARNER ACADEMIC REPORT CARD  —  ${fullTermHeading.toUpperCase()}`, pageWidth / 2, y, { align: 'center' });
+  doc.text(`PUPIL ACADEMIC REPORT CARD  —  ${fullTermHeading.toUpperCase()}`, pageWidth / 2, y, { align: 'center' });
   y += 8;
 
   // Learner Summary Strip (clean shaded band)
@@ -124,7 +155,7 @@ function drawReportCardPage(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...muted);
-  doc.text('LEARNER NAME', marginX + 4, y + 6);
+  doc.text('PUPIL NAME', marginX + 4, y + 6);
   doc.text('GRADE / CLASS', marginX + 4, y + 15);
 
   doc.setFont('helvetica', 'bold');
@@ -423,11 +454,14 @@ function drawReportCardPage(
     }
   }
 
-  // Signature Lines (strictly Head Teacher bottom-left, Class Tutor / Examiner bottom-right; NO Parent/Guardian field)
+  // Signature Lines (strictly Head Teacher bottom-left, Class Teacher bottom-right; NO Parent/Guardian field)
   const lineY = pageHeight - 28;
   const lineWidth = 66;
 
-  // Bottom-Left: Head Teacher
+  // Bottom-Left: Head Teacher (+ optional uploaded signature)
+  if (school.headTeacherSignatureDataUrl) {
+    addFittedDataUrlImage(doc, school.headTeacherSignatureDataUrl, marginX, lineY - 1, 52, 16, 'left');
+  }
   doc.setDrawColor(...ink);
   doc.setLineWidth(0.35);
   doc.line(marginX, lineY, marginX + lineWidth, lineY);
@@ -442,14 +476,29 @@ function drawReportCardPage(
     doc.text(school.headTeacher, marginX, lineY + 9.5);
   }
 
-  // Bottom-Right: Class Tutor / Examiner
+  // Center: Optional Official School Datestamp / Stamp
+  if (school.dateStampDataUrl) {
+    const stampMaxW = 36;
+    const stampMaxH = 24;
+    addFittedDataUrlImage(
+      doc,
+      school.dateStampDataUrl,
+      (pageWidth - stampMaxW) / 2,
+      lineY + 10,
+      stampMaxW,
+      stampMaxH,
+      'center',
+    );
+  }
+
+  // Bottom-Right: Class Teacher
   const rightLineStart = pageWidth - marginX - lineWidth;
   doc.setDrawColor(...ink);
   doc.line(rightLineStart, lineY, pageWidth - marginX, lineY);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...ink);
-  doc.text('Class Tutor / Examiner', rightLineStart, lineY + 5);
+  doc.text('Class Teacher', rightLineStart, lineY + 5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(...muted);
@@ -535,7 +584,7 @@ export function exportClassRankingPdf(
   doc.setFontSize(8.5);
   doc.setTextColor(...muted);
   doc.text(
-    `Learners Listed: ${entries.length}  |  Ranked: ${rankedOnly.length}  |  Class Average: ${classAvg === '—' ? '—' : `${classAvg}%`}  |  Generated: ${new Date().toLocaleDateString()}`,
+    `Pupils Listed: ${entries.length}  |  Ranked: ${rankedOnly.length}  |  Class Average: ${classAvg === '—' ? '—' : `${classAvg}%`}  |  Generated: ${new Date().toLocaleDateString()}`,
     marginX,
     34.5,
   );
@@ -554,7 +603,7 @@ export function exportClassRankingPdf(
   autoTable(doc, {
     startY: 39,
     margin: { left: marginX, right: marginX, bottom: 26 },
-    head: [['Rank', 'Learner Name', 'Grade / Class', 'Items', 'Aggregate', 'Average %', 'Grade', 'General Comment']],
+    head: [['Rank', 'Pupil Name', 'Grade / Class', 'Items', 'Aggregate', 'Average %', 'Grade', 'General Comment']],
     body: rows,
     theme: 'grid',
     styles: {
@@ -585,6 +634,9 @@ export function exportClassRankingPdf(
 
   // Footer signature lines on final page
   const lineY = pageHeight - 16;
+  if (school.headTeacherSignatureDataUrl) {
+    addFittedDataUrlImage(doc, school.headTeacherSignatureDataUrl, marginX, lineY - 1, 44, 12, 'left');
+  }
   doc.setDrawColor(...ink);
   doc.setLineWidth(0.35);
   doc.line(marginX, lineY, marginX + 60, lineY);
@@ -593,9 +645,13 @@ export function exportClassRankingPdf(
   doc.setTextColor(...ink);
   doc.text(`Head Teacher${school.headTeacher ? `: ${school.headTeacher}` : ''}`, marginX, lineY + 4.5);
 
+  if (school.dateStampDataUrl) {
+    addFittedDataUrlImage(doc, school.dateStampDataUrl, (pageWidth - 30) / 2, lineY + 6, 30, 18, 'center');
+  }
+
   const rightStart = pageWidth - marginX - 60;
   doc.line(rightStart, lineY, pageWidth - marginX, lineY);
-  doc.text('Class Tutor / Examiner', rightStart, lineY + 4.5);
+  doc.text('Class Teacher', rightStart, lineY + 4.5);
 
   const fileName = `${safeFileName(school.name)}_${safeFileName(gradeLabel)}_${safeFileName(termLabel)}_Ranking.pdf`;
   doc.save(fileName);

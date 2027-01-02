@@ -22,7 +22,7 @@ import {
 import { buildSchoolLink, GRADING_SCALES, type GradingScale, LIMITS } from '../lib/constants';
 import { auth, parseFriendlyError } from '../lib/firebase';
 import { restoreSchoolBackup, updateSchoolBranding } from '../lib/firestoreService';
-import { compressSchoolLogo } from '../lib/imageUtils';
+import { compressDateStampImage, compressSchoolLogo, compressSignatureImage } from '../lib/imageUtils';
 import type { AssessmentResult, Learner, School } from '../lib/types';
 import { ModalShell } from './ModalShell';
 
@@ -55,12 +55,18 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
   const [motto, setMotto] = useState(school.motto);
   const [headTeacher, setHeadTeacher] = useState(school.headTeacher);
   const [logoDataUrl, setLogoDataUrl] = useState(school.logoDataUrl ?? '');
+  const [signatureDataUrl, setSignatureDataUrl] = useState(school.headTeacherSignatureDataUrl ?? '');
+  const [dateStampDataUrl, setDateStampDataUrl] = useState(school.dateStampDataUrl ?? '');
   const [academicYear, setAcademicYear] = useState(school.academicYear ?? '');
   const [closingDate, setClosingDate] = useState(school.closingDate ?? '');
   const [nextTermDate, setNextTermDate] = useState(school.nextTermDate ?? '');
   const [gradingScale, setGradingScale] = useState<GradingScale>(school.gradingScale ?? 'ecz');
   const [logoBusy, setLogoBusy] = useState(false);
+  const [signatureBusy, setSignatureBusy] = useState(false);
+  const [stampBusy, setStampBusy] = useState(false);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const signatureInputRef = useRef<HTMLInputElement | null>(null);
+  const stampInputRef = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -87,11 +93,15 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
     setMotto(school.motto);
     setHeadTeacher(school.headTeacher);
     setLogoDataUrl(school.logoDataUrl ?? '');
+    setSignatureDataUrl(school.headTeacherSignatureDataUrl ?? '');
+    setDateStampDataUrl(school.dateStampDataUrl ?? '');
     setAcademicYear(school.academicYear ?? '');
     setClosingDate(school.closingDate ?? '');
     setNextTermDate(school.nextTermDate ?? '');
     setGradingScale(school.gradingScale ?? 'ecz');
     setLogoBusy(false);
+    setSignatureBusy(false);
+    setStampBusy(false);
     setErrorMsg(null);
     setCopiedLink(false);
     setNewPassword('');
@@ -106,6 +116,12 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
     }
     if (logoInputRef.current) {
       logoInputRef.current.value = '';
+    }
+    if (signatureInputRef.current) {
+      signatureInputRef.current.value = '';
+    }
+    if (stampInputRef.current) {
+      stampInputRef.current.value = '';
     }
   }, [open, school]);
 
@@ -123,6 +139,42 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
       setLogoBusy(false);
       if (logoInputRef.current) {
         logoInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleSelectSignature = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    setSignatureBusy(true);
+    try {
+      const compressed = await compressSignatureImage(file);
+      setSignatureDataUrl(compressed);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not process signature image.');
+    } finally {
+      setSignatureBusy(false);
+      if (signatureInputRef.current) {
+        signatureInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleSelectStamp = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    setStampBusy(true);
+    try {
+      const compressed = await compressDateStampImage(file);
+      setDateStampDataUrl(compressed);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not process datestamp image.');
+    } finally {
+      setStampBusy(false);
+      if (stampInputRef.current) {
+        stampInputRef.current.value = '';
       }
     }
   };
@@ -167,10 +219,10 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
         stats.resultsCreated +
         stats.resultsUpdated;
       if (totalChanges === 0) {
-        onNotify('All learners and marks in this backup are already up to date.', 'info');
+        onNotify('All pupils and marks in this backup are already up to date.', 'info');
       } else {
         onNotify(
-          `Restored ${stats.learnersCreated + stats.learnersUpdated} learners and ${stats.resultsCreated + stats.resultsUpdated} results.`,
+          `Restored ${stats.learnersCreated + stats.learnersUpdated} pupils and ${stats.resultsCreated + stats.resultsUpdated} results.`,
           'success',
         );
       }
@@ -203,6 +255,8 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
         motto,
         headTeacher,
         logoDataUrl,
+        headTeacherSignatureDataUrl: signatureDataUrl,
+        dateStampDataUrl,
         academicYear,
         closingDate,
         nextTermDate,
@@ -354,6 +408,102 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
                 />
               </div>
             </div>
+          </div>
+
+          {/* Head Teacher Signature & Official School Datestamp */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-3 border-b border-[var(--border)]">
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-[var(--ink-secondary)]">
+                Head Teacher Signature
+              </div>
+              <div className="h-16 w-full rounded-lg border border-[var(--border)] bg-white flex items-center justify-center overflow-hidden px-2">
+                {signatureDataUrl ? (
+                  <img
+                    src={signatureDataUrl}
+                    alt="Head Teacher signature preview"
+                    className="max-h-14 max-w-full object-contain"
+                  />
+                ) : (
+                  <span className="text-[11px] text-slate-400">No signature uploaded</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => signatureInputRef.current?.click()}
+                  disabled={signatureBusy}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors"
+                >
+                  {signatureBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                  <span>{signatureDataUrl ? 'Change' : 'Upload Signature'}</span>
+                </button>
+                {signatureDataUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setSignatureDataUrl('')}
+                    className="inline-flex items-center gap-1 min-h-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove</span>
+                  </button>
+                ) : null}
+                <input
+                  ref={signatureInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => void handleSelectSignature(e)}
+                  className="hidden"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-[var(--ink-secondary)]">
+                Official Datestamp / Stamp
+              </div>
+              <div className="h-16 w-full rounded-lg border border-[var(--border)] bg-white flex items-center justify-center overflow-hidden px-2">
+                {dateStampDataUrl ? (
+                  <img
+                    src={dateStampDataUrl}
+                    alt="School datestamp preview"
+                    className="max-h-14 max-w-full object-contain"
+                  />
+                ) : (
+                  <span className="text-[11px] text-slate-400">No datestamp uploaded</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => stampInputRef.current?.click()}
+                  disabled={stampBusy}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors"
+                >
+                  {stampBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                  <span>{dateStampDataUrl ? 'Change' : 'Upload Datestamp'}</span>
+                </button>
+                {dateStampDataUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setDateStampDataUrl('')}
+                    className="inline-flex items-center gap-1 min-h-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove</span>
+                  </button>
+                ) : null}
+                <input
+                  ref={stampInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => void handleSelectStamp(e)}
+                  className="hidden"
+                />
+              </div>
+            </div>
+            <p className="sm:col-span-2 text-[11px] text-[var(--ink-muted)] leading-relaxed">
+              White paper backgrounds are removed automatically. Uploaded signatures and stamps print automatically on report cards and PDFs — only school admins can change or remove them.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -526,7 +676,7 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
           <div>
             <h3 className="text-sm font-semibold text-[var(--ink)]">Backups &amp; Restore</h3>
             <p className="mt-0.5 text-xs text-[var(--ink-muted)] leading-relaxed">
-              Save a copy of your {learners.length} learner{learners.length === 1 ? '' : 's'} and {results.length} result{results.length === 1 ? '' : 's'} to Google Drive, a flash drive, or your computer.
+              Save a copy of your {learners.length} pupil{learners.length === 1 ? '' : 's'} and {results.length} result{results.length === 1 ? '' : 's'} to Google Drive, a flash drive, or your computer.
             </p>
           </div>
 
@@ -583,7 +733,7 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
           {pendingBackup ? (
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3.5 space-y-2.5 text-xs">
               <div className="text-[var(--ink)] leading-relaxed">
-                Ready to merge <strong>{pendingBackup.backup.learners.length}</strong> learner{pendingBackup.backup.learners.length === 1 ? '' : 's'} and{' '}
+                Ready to merge <strong>{pendingBackup.backup.learners.length}</strong> pupil{pendingBackup.backup.learners.length === 1 ? '' : 's'} and{' '}
                 <strong>{pendingBackup.backup.results.length}</strong> result{pendingBackup.backup.results.length === 1 ? '' : 's'} from{' '}
                 <strong>{pendingBackup.backup.school.name}</strong>
                 {pendingBackup.backup.exportedAt
@@ -593,7 +743,7 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
               </div>
               {pendingBackup.backup.school.id && pendingBackup.backup.school.id !== school.id ? (
                 <div className="text-[var(--warning)]">
-                  Note: This backup was exported from a different school record ({pendingBackup.backup.school.name}). Restoring will import its learners and marks into <strong>{school.name}</strong>.
+                  Note: This backup was exported from a different school record ({pendingBackup.backup.school.name}). Restoring will import its pupils and marks into <strong>{school.name}</strong>.
                 </div>
               ) : null}
               {pendingBackup.skippedResults > 0 ? (

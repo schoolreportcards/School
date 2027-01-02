@@ -117,7 +117,7 @@ export const ConfirmSendModal: React.FC<ConfirmSendModalProps> = ({
       open={open}
       onClose={onClose}
       title={`Verify Before Sending via ${meta.label}`}
-      subtitle="Double-check the learner and parent details so no one receives the wrong result."
+      subtitle="Double-check the pupil and parent details so no one receives the wrong result."
       maxWidthClass="max-w-lg"
       backKey="confirm-send"
       footer={
@@ -166,7 +166,7 @@ export const ConfirmSendModal: React.FC<ConfirmSendModalProps> = ({
         {/* Recipient & Learner Match Summary */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3.5 text-sm">
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Learner</div>
+            <div className="text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Pupil</div>
             <div className="mt-0.5 font-semibold text-[var(--ink)]">{entry.learner.name}</div>
             <div className="text-xs text-[var(--ink-secondary)]">
               {entry.learner.grade} · {termLabel}

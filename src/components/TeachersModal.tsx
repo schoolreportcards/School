@@ -373,7 +373,7 @@ export const TeachersModal: React.FC<TeachersModalProps> = ({
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 px-5 py-10 text-center space-y-2">
               <p className="text-sm font-semibold text-[var(--ink)]">No teachers added yet</p>
               <p className="text-xs text-[var(--ink-secondary)] max-w-sm mx-auto leading-relaxed">
-                Add subject teachers or class tutors so they can sign in and enter marks without accessing school settings, backups, or other schools.
+                Add subject teachers or class teachers so they can sign in and enter marks without accessing school settings, backups, or other schools.
               </p>
             </div>
           ) : (

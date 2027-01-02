@@ -144,7 +144,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
             </h1>
             <p className="mt-2 text-sm text-[var(--ink-secondary)] leading-relaxed">
               {mode === 'signin'
-                ? 'Sign in to manage learners, enter marks, and export branded report cards.'
+                ? 'Sign in to manage pupils, enter marks, and export branded report cards.'
                 : 'Enter your registered email address to receive a password reset link.'}
             </p>
           </div>

@@ -198,7 +198,7 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-[var(--ink-muted)] tabular-nums">
-            {enteredCount} of {classLearners.length} learners have marks entered
+            {enteredCount} of {classLearners.length} pupils have marks entered
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -359,14 +359,14 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
         {/* Marks Table */}
         {classLearners.length === 0 ? (
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 p-6 text-center text-sm text-[var(--ink-secondary)]">
-            No learners found in {grade}. Add learners first or switch to another class.
+            No pupils found in {grade}. Add pupils first or switch to another class.
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
             <table className="w-full text-left border-collapse">
               <thead className="bg-[var(--surface-muted)] text-xs font-medium text-[var(--ink-secondary)]">
                 <tr>
-                  <th className="py-2.5 px-3 border-b border-[var(--border)]">Learner</th>
+                  <th className="py-2.5 px-3 border-b border-[var(--border)]">Pupil</th>
                   <th className="py-2.5 px-3 border-b border-[var(--border)] w-28">Score</th>
                   <th className="py-2.5 px-3 border-b border-[var(--border)] w-28 text-right">% / Grade</th>
                   <th className="py-2.5 px-3 border-b border-[var(--border)] min-w-[180px]">Feedback (optional)</th>

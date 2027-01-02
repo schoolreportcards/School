@@ -396,7 +396,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                 className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs sm:text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap shrink-0"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Add Learners</span>
+                <span>Add Pupils</span>
               </button>
             ) : null}
 
@@ -565,7 +565,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
 
             <div>
               <label htmlFor="filter-search" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
-                Search Learners
+                Search Pupils
               </label>
               <div className="relative">
                 <Search className="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -585,7 +585,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)] font-mono-num">
               <span>
-                <strong className="text-[var(--ink)]">{rankedAll.length}</strong> learners
+                <strong className="text-[var(--ink)]">{rankedAll.length}</strong> pupils
               </span>
               <span className="text-[var(--ink-muted)]" aria-hidden="true">·</span>
               <span>
@@ -687,16 +687,16 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
               <h2 className="text-base font-semibold text-[var(--ink)]">
                 {scopedLearners.length === 0
                   ? isTeacher && hasRestrictedGrades
-                    ? 'No learners in your assigned classes yet'
-                    : 'No learners enrolled yet'
-                  : 'No learners match the current filters'}
+                    ? 'No pupils in your assigned classes yet'
+                    : 'No pupils enrolled yet'
+                  : 'No pupils match the current filters'}
               </h2>
               <p className="mt-1.5 text-sm text-[var(--ink-secondary)] max-w-md mx-auto">
                 {scopedLearners.length === 0
                   ? isTeacher
-                    ? 'Ask the Head Teacher or school administrator to add learners to your classes.'
-                    : 'Add a learner or paste an entire class list to start entering marks and generating report cards.'
-                  : 'Change the Grade / Class filter or clear your search query to view learners.'}
+                    ? 'Ask the Head Teacher or school administrator to add pupils to your classes.'
+                    : 'Add a pupil or paste an entire class list to start entering marks and generating report cards.'
+                  : 'Change the Grade / Class filter or clear your search query to view pupils.'}
               </p>
               {scopedLearners.length === 0 && !isTeacher ? (
                 <button
@@ -714,7 +714,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
               {/* Desktop column header */}
               <div className="hidden md:grid grid-cols-[64px_minmax(0,1.4fr)_120px_76px_100px_88px_auto] gap-3 items-center px-4 py-2.5 border-b border-[var(--border)] bg-[var(--surface-muted)]/70 text-xs font-medium text-[var(--ink-secondary)]">
                 <div>Rank</div>
-                <div>Learner</div>
+                <div>Pupil</div>
                 <div>Grade / Class</div>
                 <div className="text-right">Results</div>
                 <div className="text-right">Average</div>

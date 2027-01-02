@@ -70,7 +70,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
       const cleanName = singleName.trim();
       const cleanEmail = parentEmail.trim().toLowerCase();
       if (!cleanName) {
-        setErrorMsg('Enter the learner name.');
+        setErrorMsg('Enter the pupil name.');
         return;
       }
       if (cleanEmail && !isValidEmail(cleanEmail)) {
@@ -94,14 +94,14 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
       }
     } else {
       if (parsedBulk.length === 0) {
-        setErrorMsg('Paste at least one learner name.');
+        setErrorMsg('Paste at least one pupil name.');
         return;
       }
       setSaving(true);
       try {
         const created = await addLearnersBulk(schoolId, parsedBulk, effectiveGrade);
         onAdded(created);
-        onNotify(`Added ${created.length} learners to ${effectiveGrade}.`, 'success');
+        onNotify(`Added ${created.length} pupils to ${effectiveGrade}.`, 'success');
         onClose();
       } catch (err) {
         setErrorMsg(parseFriendlyError(err));
@@ -115,8 +115,8 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
     <ModalShell
       open={open}
       onClose={onClose}
-      title={tab === 'single' ? 'Add Learner' : 'Paste Class List'}
-      subtitle="Assign learners to a grade or class. You can type a custom class name too."
+      title={tab === 'single' ? 'Add Pupil' : 'Paste Class List'}
+      subtitle="Assign pupils to a grade or class. You can type a custom class name too."
       maxWidthClass="max-w-lg"
       backKey="add-learner"
       footer={
@@ -137,8 +137,8 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
             <span>
               {tab === 'single'
-                ? 'Add Learner'
-                : `Add ${parsedBulk.length} ${parsedBulk.length === 1 ? 'Learner' : 'Learners'}`}
+                ? 'Add Pupil'
+                : `Add ${parsedBulk.length} ${parsedBulk.length === 1 ? 'Pupil' : 'Pupils'}`}
             </span>
           </button>
         </>
@@ -160,7 +160,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
             }`}
           >
             <UserPlus className="w-3.5 h-3.5" />
-            Single Learner
+            Single Pupil
           </button>
           <button
             type="button"
@@ -219,7 +219,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
             <div className="space-y-3">
               <div>
                 <label htmlFor="learner-single-name" className="block text-xs font-medium text-[var(--ink-secondary)] mb-1.5">
-                  Learner Full Name
+                  Pupil Full Name
                 </label>
                 <input
                   id="learner-single-name"

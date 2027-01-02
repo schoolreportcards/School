@@ -75,7 +75,7 @@ export const PromoteClassModal: React.FC<PromoteClassModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     if (!sourceGrade || sourceLearners.length === 0) {
-      setErrorMsg('Select a class that has learners.');
+      setErrorMsg('Select a class that has pupils.');
       return;
     }
     if (!effectiveTarget) {
@@ -94,7 +94,7 @@ export const PromoteClassModal: React.FC<PromoteClassModalProps> = ({
       const merged = learners.map((l) => updatedMap.get(l.id) ?? l);
       onPromoted(merged);
       onNotify(
-        `Promoted ${updatedBatch.length} learner${updatedBatch.length === 1 ? '' : 's'} from ${sourceGrade} to ${effectiveTarget}.`,
+        `Promoted ${updatedBatch.length} pupil${updatedBatch.length === 1 ? '' : 's'} from ${sourceGrade} to ${effectiveTarget}.`,
         'success',
       );
       onClose();
@@ -129,7 +129,7 @@ export const PromoteClassModal: React.FC<PromoteClassModalProps> = ({
             className="min-h-[40px] inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-            <span>Promote {sourceLearners.length} Learner{sourceLearners.length === 1 ? '' : 's'}</span>
+            <span>Promote {sourceLearners.length} Pupil{sourceLearners.length === 1 ? '' : 's'}</span>
           </button>
         </>
       }
@@ -143,7 +143,7 @@ export const PromoteClassModal: React.FC<PromoteClassModalProps> = ({
 
         {activeGrades.length === 0 ? (
           <p className="text-sm text-[var(--ink-secondary)]">
-            Add learners to a class first before running a class promotion.
+            Add pupils to a class first before running a class promotion.
           </p>
         ) : (
           <>
@@ -209,7 +209,7 @@ export const PromoteClassModal: React.FC<PromoteClassModalProps> = ({
 
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3.5 text-xs text-[var(--ink-secondary)] leading-relaxed">
               <strong className="text-[var(--ink)]">
-                {sourceLearners.length} learner{sourceLearners.length === 1 ? '' : 's'}
+                {sourceLearners.length} pupil{sourceLearners.length === 1 ? '' : 's'}
               </strong>{' '}
               in {sourceGrade} will be moved to <strong>{effectiveTarget || '—'}</strong>.
               {sourceLearners.length > 0 ? (

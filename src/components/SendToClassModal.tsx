@@ -345,10 +345,10 @@ export const SendToClassModal: React.FC<SendToClassModalProps> = ({
           <div className="rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)]/40 p-6 text-center space-y-2">
             <CheckCircle2 className="w-8 h-8 text-[var(--accent)] mx-auto" />
             <h3 className="text-base font-semibold text-[var(--ink)]">
-              All {entries.length} learners marked as sent!
+              All {entries.length} pupils marked as sent!
             </h3>
             <p className="text-xs text-[var(--ink-secondary)] max-w-md mx-auto">
-              Every learner in this filtered list has been stepped through for {channelMeta.label}. You can review any learner below or click Reset to send again.
+              Every pupil in this filtered list has been stepped through for {channelMeta.label}. You can review any pupil below or click Reset to send again.
             </p>
           </div>
         ) : null}
@@ -358,7 +358,7 @@ export const SendToClassModal: React.FC<SendToClassModalProps> = ({
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
               <span className="font-mono-num">
-                Learner {currentIndex + 1} of {entries.length}
+                Pupil {currentIndex + 1} of {entries.length}
               </span>
               <button
                 type="button"
@@ -376,7 +376,7 @@ export const SendToClassModal: React.FC<SendToClassModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3.5 text-sm">
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Learner</div>
+                <div className="text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Pupil</div>
                 <div className="mt-0.5 font-semibold text-[var(--ink)]">{activeEntry.learner.name}</div>
                 <div className="text-xs text-[var(--ink-secondary)]">
                   {activeEntry.learner.grade} · {activeEntry.results.length} mark{activeEntry.results.length === 1 ? '' : 's'}

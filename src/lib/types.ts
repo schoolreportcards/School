@@ -10,6 +10,8 @@ export interface School {
   adminEmail: string;
   linkedUid: string;
   logoDataUrl?: string;
+  headTeacherSignatureDataUrl?: string;
+  dateStampDataUrl?: string;
   academicYear?: string;
   closingDate?: string;
   nextTermDate?: string;

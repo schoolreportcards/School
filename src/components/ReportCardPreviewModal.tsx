@@ -193,7 +193,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
           <div className="paper-band rounded-md border border-[var(--border)] bg-[var(--surface-muted)]/60 p-4 text-sm space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Learner</div>
+                <div className="paper-muted text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">Pupil</div>
                 <div className="mt-0.5 font-semibold text-[var(--ink)]">{entry.learner.name}</div>
               </div>
               <div>
@@ -431,22 +431,52 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
             </div>
           ) : null}
 
-          {/* Signature Lines: Bottom-left Head Teacher, Bottom-right Class Tutor / Examiner (NO Parent / Guardian field) */}
-          <div className="mt-10 grid grid-cols-2 gap-8 sm:gap-16 pt-2">
+          {/* Signature Lines: Bottom-left Head Teacher, Bottom-right Class Teacher (NO Parent / Guardian field) */}
+          <div
+            className={`mt-8 grid gap-6 sm:gap-10 pt-2 items-end ${
+              school.dateStampDataUrl ? 'grid-cols-2 sm:grid-cols-[1fr_auto_1fr]' : 'grid-cols-2 sm:gap-16'
+            }`}
+          >
             <div>
-              <div className="border-b border-[var(--ink)] h-8" />
+              <div className="border-b border-[var(--ink)] h-12 flex items-end pb-0.5">
+                {school.headTeacherSignatureDataUrl ? (
+                  <img
+                    src={school.headTeacherSignatureDataUrl}
+                    alt="Head Teacher signature"
+                    className="max-h-11 max-w-[180px] object-contain object-left-bottom dark:bg-white/95 dark:rounded-sm dark:px-1 print:bg-transparent print:p-0"
+                  />
+                ) : null}
+              </div>
               <div className="mt-1.5 text-xs font-semibold text-[var(--ink)]">Head Teacher</div>
               {school.headTeacher ? (
                 <div className="paper-muted text-xs text-[var(--ink-muted)]">{school.headTeacher}</div>
               ) : null}
             </div>
+            {school.dateStampDataUrl ? (
+              <div className="hidden sm:flex flex-col items-center justify-end pb-1">
+                <img
+                  src={school.dateStampDataUrl}
+                  alt="Official school datestamp"
+                  className="max-h-20 max-w-[112px] object-contain dark:bg-white/95 dark:rounded-sm dark:p-1 print:bg-transparent print:p-0"
+                />
+              </div>
+            ) : null}
             <div>
-              <div className="border-b border-[var(--ink)] h-8" />
-              <div className="mt-1.5 text-xs font-semibold text-[var(--ink)]">Class Tutor / Examiner</div>
+              <div className="border-b border-[var(--ink)] h-12" />
+              <div className="mt-1.5 text-xs font-semibold text-[var(--ink)]">Class Teacher</div>
               <div className="paper-muted text-xs text-[var(--ink-muted)]">
                 Date: {new Date().toLocaleDateString()}
               </div>
             </div>
+            {school.dateStampDataUrl ? (
+              <div className="col-span-2 flex sm:hidden justify-center pt-1">
+                <img
+                  src={school.dateStampDataUrl}
+                  alt="Official school datestamp"
+                  className="max-h-20 max-w-[120px] object-contain dark:bg-white/95 dark:rounded-sm dark:p-1 print:bg-transparent print:p-0"
+                />
+              </div>
+            ) : null}
           </div>
         </section>
 

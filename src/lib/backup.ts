@@ -149,7 +149,7 @@ export function exportSchoolBackupCsv(
   }
 
   const header = [
-    'Learner Name',
+    'Pupil Name',
     'Grade / Class',
     'Term',
     'Subject',
@@ -258,7 +258,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupSummary
   }
 
   if (!Array.isArray(obj.learners) || !Array.isArray(obj.results)) {
-    throw new Error('Backup file is missing learners or results lists.');
+    throw new Error('Backup file is missing pupils or results lists.');
   }
 
   const rawSchool = (obj.school && typeof obj.school === 'object' ? obj.school : {}) as Record<string, unknown>;
@@ -362,7 +362,7 @@ export function parseAndValidateBackupJson(rawText: string): ParsedBackupSummary
   }
 
   if (learners.length === 0 && results.length === 0) {
-    throw new Error('This backup file does not contain any valid learners or results.');
+    throw new Error('This backup file does not contain any valid pupils or results.');
   }
 
   return {

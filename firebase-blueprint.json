@@ -49,6 +49,16 @@
           "maxLength": 60000,
           "description": "Compressed school crest/logo data URL printed on report cards."
         },
+        "headTeacherSignatureDataUrl": {
+          "type": "string",
+          "maxLength": 60000,
+          "description": "Compressed Head Teacher signature image data URL printed above the bottom-left signature line."
+        },
+        "dateStampDataUrl": {
+          "type": "string",
+          "maxLength": 60000,
+          "description": "Compressed official school datestamp/stamp image data URL printed on report cards."
+        },
         "academicYear": {
           "type": "string",
           "maxLength": 20,

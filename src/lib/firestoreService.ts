@@ -51,6 +51,9 @@ function mapSchool(id: string, data: DocumentData): School {
     adminEmail: typeof data.adminEmail === 'string' ? data.adminEmail : '',
     linkedUid: typeof data.linkedUid === 'string' ? data.linkedUid : '',
     logoDataUrl: typeof data.logoDataUrl === 'string' ? data.logoDataUrl : '',
+    headTeacherSignatureDataUrl:
+      typeof data.headTeacherSignatureDataUrl === 'string' ? data.headTeacherSignatureDataUrl : '',
+    dateStampDataUrl: typeof data.dateStampDataUrl === 'string' ? data.dateStampDataUrl : '',
     academicYear: typeof data.academicYear === 'string' ? data.academicYear : '',
     closingDate: typeof data.closingDate === 'string' ? data.closingDate : '',
     nextTermDate: typeof data.nextTermDate === 'string' ? data.nextTermDate : '',
@@ -64,7 +67,7 @@ function mapLearner(id: string, schoolId: string, data: DocumentData): Learner {
   return {
     id,
     schoolId: typeof data.schoolId === 'string' ? data.schoolId : schoolId,
-    name: typeof data.name === 'string' ? data.name : 'Unnamed Learner',
+    name: typeof data.name === 'string' ? data.name : 'Unnamed Pupil',
     grade: typeof data.grade === 'string' ? data.grade : 'Unassigned',
     notes: typeof data.notes === 'string' ? data.notes : '',
     daysPresent: typeof data.daysPresent === 'number' && Number.isFinite(data.daysPresent) ? data.daysPresent : null,
@@ -299,6 +302,8 @@ export async function updateSchoolBranding(
     | 'motto'
     | 'headTeacher'
     | 'logoDataUrl'
+    | 'headTeacherSignatureDataUrl'
+    | 'dateStampDataUrl'
     | 'academicYear'
     | 'closingDate'
     | 'nextTermDate'
@@ -314,6 +319,14 @@ export async function updateSchoolBranding(
     patch.logoDataUrl !== undefined
       ? patch.logoDataUrl.slice(0, LIMITS.LOGO_DATA_URL_MAX)
       : (existing.logoDataUrl ?? '');
+  const cleanSignature =
+    patch.headTeacherSignatureDataUrl !== undefined
+      ? patch.headTeacherSignatureDataUrl.slice(0, LIMITS.SIGNATURE_DATA_URL_MAX)
+      : (existing.headTeacherSignatureDataUrl ?? '');
+  const cleanStamp =
+    patch.dateStampDataUrl !== undefined
+      ? patch.dateStampDataUrl.slice(0, LIMITS.DATESTAMP_DATA_URL_MAX)
+      : (existing.dateStampDataUrl ?? '');
   const cleanYear = sanitizeText(patch.academicYear ?? existing.academicYear ?? '', LIMITS.ACADEMIC_YEAR_MAX);
   const cleanClosing = sanitizeText(patch.closingDate ?? existing.closingDate ?? '', LIMITS.DATE_LABEL_MAX);
   const cleanNextTerm = sanitizeText(patch.nextTermDate ?? existing.nextTermDate ?? '', LIMITS.DATE_LABEL_MAX);
@@ -326,6 +339,8 @@ export async function updateSchoolBranding(
     cleanMotto === existing.motto &&
     cleanHeadTeacher === existing.headTeacher &&
     cleanLogo === (existing.logoDataUrl ?? '') &&
+    cleanSignature === (existing.headTeacherSignatureDataUrl ?? '') &&
+    cleanStamp === (existing.dateStampDataUrl ?? '') &&
     cleanYear === (existing.academicYear ?? '') &&
     cleanClosing === (existing.closingDate ?? '') &&
     cleanNextTerm === (existing.nextTermDate ?? '') &&
@@ -343,6 +358,8 @@ export async function updateSchoolBranding(
       motto: cleanMotto,
       headTeacher: cleanHeadTeacher,
       logoDataUrl: cleanLogo,
+      headTeacherSignatureDataUrl: cleanSignature,
+      dateStampDataUrl: cleanStamp,
       academicYear: cleanYear,
       closingDate: cleanClosing,
       nextTermDate: cleanNextTerm,
@@ -357,6 +374,8 @@ export async function updateSchoolBranding(
       motto: cleanMotto,
       headTeacher: cleanHeadTeacher,
       logoDataUrl: cleanLogo,
+      headTeacherSignatureDataUrl: cleanSignature,
+      dateStampDataUrl: cleanStamp,
       academicYear: cleanYear,
       closingDate: cleanClosing,
       nextTermDate: cleanNextTerm,
