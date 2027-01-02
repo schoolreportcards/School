@@ -233,6 +233,98 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "A teacher account belonging to a single school with scoped grades and subjects.",
+      "type": "object",
+      "properties": {
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent school document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the teacher."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Lowercase login email assigned to the teacher."
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^$|^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID linked to the teacher account, or empty string."
+        },
+        "assignedGrades": {
+          "type": "array",
+          "description": "Grades/classes this teacher can enter marks for (empty means all classes, max 20)."
+        },
+        "assignedSubjects": {
+          "type": "array",
+          "description": "Subjects this teacher can enter marks for (empty means all subjects, max 30)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the teacher currently has active access to the school."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the teacher was added."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the teacher was last updated."
+        }
+      },
+      "required": [
+        "schoolId",
+        "name",
+        "email",
+        "linkedUid",
+        "assignedGrades",
+        "assignedSubjects",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeacherUidLink": {
+      "title": "TeacherUidLink",
+      "description": "Direct UID lookup mapping an authenticated teacher UID to a single school.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linkedUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "teacherId", "linkedUid", "active", "updatedAt"]
+    },
+    "TeacherEmailLink": {
+      "title": "TeacherEmailLink",
+      "description": "Direct email lookup mapping a verified teacher email to a single school.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "teacherId", "email", "active", "updatedAt"]
     }
   },
   "firestore": {
@@ -247,6 +339,18 @@
     "/schools/{schoolId}/results/{resultId}": {
       "schema": { "$ref": "#/entities/AssessmentResult" },
       "description": "Assessment results belonging to learners inside a specific school."
+    },
+    "/schools/{schoolId}/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Teacher accounts managed by the school admin or Super Admin."
+    },
+    "/teacherUids/{uid}": {
+      "schema": { "$ref": "#/entities/TeacherUidLink" },
+      "description": "Direct UID-to-school lookup for instant teacher sign-in and revocation."
+    },
+    "/teacherEmails/{emailKey}": {
+      "schema": { "$ref": "#/entities/TeacherEmailLink" },
+      "description": "Direct verified-email-to-school lookup for teacher Google sign-in."
     }
   }
 }

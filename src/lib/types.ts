@@ -46,6 +46,19 @@ export interface AssessmentResult {
   updatedAt?: number | null;
 }
 
+export interface Teacher {
+  id: string;
+  schoolId: string;
+  name: string;
+  email: string;
+  linkedUid: string;
+  assignedGrades: string[];
+  assignedSubjects: string[];
+  active: boolean;
+  createdAt?: number | null;
+  updatedAt?: number | null;
+}
+
 export interface RankedLearner {
   learner: Learner;
   results: AssessmentResult[];

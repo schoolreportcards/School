@@ -39,6 +39,11 @@ export const QUICK_COMMENT_TEMPLATES = [
 ] as const;
 
 export const STANDARD_GRADES = [
+  'Grade 1',
+  'Grade 2',
+  'Grade 3',
+  'Grade 4',
+  'Grade 5',
   'Grade 6',
   'Grade 7',
   'Grade 8',
@@ -106,6 +111,9 @@ export const LIMITS = {
   EMAIL_PATTERN: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
   LEARNER_NAME_MAX: 120,
   GRADE_MAX: 60,
+  TEACHER_NAME_MAX: 120,
+  TEACHER_GRADES_MAX: 20,
+  TEACHER_SUBJECTS_MAX: 30,
   NOTES_MAX: 1000,
   SUBJECT_MAX: 80,
   TITLE_MAX: 140,

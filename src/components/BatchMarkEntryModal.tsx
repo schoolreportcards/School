@@ -25,6 +25,8 @@ interface BatchMarkEntryModalProps {
   defaultGrade: string;
   defaultSubject: string;
   gradingScale?: GradingScale;
+  allowCustomSubject?: boolean;
+  allowAllGrades?: boolean;
   onClose: () => void;
   onSaved: (results: AssessmentResult[]) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -45,6 +47,8 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
   defaultGrade,
   defaultSubject,
   gradingScale = 'ecz',
+  allowCustomSubject = true,
+  allowAllGrades = true,
   onClose,
   onSaved,
   onNotify,
@@ -63,15 +67,22 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
     if (!open) return;
     setTerm(defaultTerm);
     const initialGrade =
-      defaultGrade && defaultGrade !== 'All Grades'
+      defaultGrade &&
+      defaultGrade !== 'All Grades' &&
+      availableGrades.includes(defaultGrade)
         ? defaultGrade
-        : learners[0]?.grade || availableGrades[0] || 'Grade 9';
+        : availableGrades.find((g) => learners.some((l) => l.grade === g)) ||
+          availableGrades[0] ||
+          learners[0]?.grade ||
+          'Grade 1';
     setGrade(initialGrade);
-    setSubjectChoice(
-      defaultSubject && defaultSubject !== 'All Subjects'
+    const initialSubject =
+      defaultSubject &&
+      defaultSubject !== 'All Subjects' &&
+      availableSubjects.includes(defaultSubject)
         ? defaultSubject
-        : availableSubjects[0] || 'Mathematics',
-    );
+        : availableSubjects[0] || 'Mathematics';
+    setSubjectChoice(initialSubject);
     setCustomSubject('');
     setTitle('End of Term Exam');
     setMaxScore('100');
@@ -240,7 +251,7 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
               onChange={(e) => setGrade(e.target.value)}
               className="w-full min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
             >
-              <option value="All Grades">All Grades</option>
+              {allowAllGrades ? <option value="All Grades">All Grades</option> : null}
               {availableGrades.map((g) => (
                 <option key={g} value={g}>
                   {g}
@@ -264,7 +275,9 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
                   {s}
                 </option>
               ))}
-              <option value={CUSTOM_SUBJECT_OPTION}>+ Type another subject...</option>
+              {allowCustomSubject ? (
+                <option value={CUSTOM_SUBJECT_OPTION}>+ Type another subject...</option>
+              ) : null}
             </select>
           </div>
 

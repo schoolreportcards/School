@@ -21,6 +21,8 @@ interface InlineLearnerEditorProps {
   learner: Learner;
   results: AssessmentResult[];
   gradingScale?: GradingScale;
+  isTeacher?: boolean;
+  allowedSubjects?: string[];
   onLearnerUpdated: (updated: Learner) => void;
   onResultUpdated: (updated: AssessmentResult) => void;
   onResultDeleted: (resultId: string) => void;
@@ -31,11 +33,20 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
   learner,
   results,
   gradingScale = 'ecz',
+  isTeacher = false,
+  allowedSubjects,
   onLearnerUpdated,
   onResultUpdated,
   onResultDeleted,
   onNotify,
 }) => {
+  const allowedSubjectSet =
+    isTeacher && allowedSubjects && allowedSubjects.length > 0
+      ? new Set(allowedSubjects.map((s) => s.trim().toLowerCase()))
+      : null;
+  const editableResults = allowedSubjectSet
+    ? results.filter((r) => allowedSubjectSet.has(r.subject.trim().toLowerCase()))
+    : results;
   const [notesDraft, setNotesDraft] = useState(learner.notes);
   const [daysPresentDraft, setDaysPresentDraft] = useState(
     learner.daysPresent !== null && learner.daysPresent !== undefined ? String(learner.daysPresent) : '',
@@ -190,8 +201,10 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
 
   return (
     <div className="no-print space-y-5">
-      {/* Attendance & Conduct */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {!isTeacher ? (
+        <>
+          {/* Attendance & Conduct */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label
             htmlFor={`present-${learner.id}`}
@@ -316,22 +329,28 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
           </button>
         </div>
       </div>
+        </>
+      ) : null}
 
       {/* Individual Results */}
-      <div className="border-t border-[var(--border)] pt-4">
+      <div className={isTeacher ? '' : 'border-t border-[var(--border)] pt-4'}>
         <div className="flex items-center justify-between mb-2.5">
           <h4 className="text-xs font-semibold text-[var(--ink-secondary)]">
-            Assessment Results ({results.length})
+            {allowedSubjectSet
+              ? `Your Assigned Subject Results (${editableResults.length})`
+              : `Assessment Results (${editableResults.length})`}
           </h4>
         </div>
 
-        {results.length === 0 ? (
+        {editableResults.length === 0 ? (
           <p className="text-xs text-[var(--ink-muted)]">
-            No results recorded for the current filters.
+            {allowedSubjectSet
+              ? 'No results recorded in your assigned subjects for the current filters.'
+              : 'No results recorded for the current filters.'}
           </p>
         ) : (
           <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-lg bg-[var(--surface)] overflow-hidden">
-            {results.map((r) => {
+            {editableResults.map((r) => {
               const isEditing = editingResultId === r.id;
               const pct = calculatePercentage(r.score, r.maxScore);
 
@@ -471,12 +490,14 @@ export const InlineLearnerEditor: React.FC<InlineLearnerEditorProps> = ({
                       <Pencil className="w-3.5 h-3.5" />
                       <span>Edit</span>
                     </button>
-                    <ConfirmButton
-                      label="Delete"
-                      confirmLabel="Confirm"
-                      onConfirm={() => handleDeleteResult(r)}
-                      compact
-                    />
+                    {!isTeacher ? (
+                      <ConfirmButton
+                        label="Delete"
+                        confirmLabel="Confirm"
+                        onConfirm={() => handleDeleteResult(r)}
+                        compact
+                      />
+                    ) : null}
                   </div>
                 </div>
               );

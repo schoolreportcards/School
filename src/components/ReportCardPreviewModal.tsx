@@ -15,6 +15,8 @@ interface ReportCardPreviewModalProps {
   termLabel: string;
   rankedCount: number;
   gradingScale?: GradingScale;
+  isTeacher?: boolean;
+  allowedSubjects?: string[];
   onClose: () => void;
   onLearnerUpdated: (updated: Learner) => void;
   onResultUpdated: (updated: AssessmentResult) => void;
@@ -30,6 +32,8 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
   termLabel,
   rankedCount,
   gradingScale = 'ecz',
+  isTeacher = false,
+  allowedSubjects,
   onClose,
   onLearnerUpdated,
   onResultUpdated,
@@ -80,7 +84,13 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
             className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
           >
             <Pencil className="w-4 h-4" />
-            <span>{showEditor ? 'Hide Editor' : 'Edit Results & Comment'}</span>
+            <span>
+              {showEditor
+                ? 'Hide Editor'
+                : isTeacher
+                  ? 'Edit My Marks'
+                  : 'Edit Results & Comment'}
+            </span>
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -310,12 +320,14 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
         {showEditor ? (
           <div className="no-print border-t border-[var(--border)] pt-5">
             <h3 className="text-sm font-semibold text-[var(--ink)] mb-3">
-              Inline Edit, Comment &amp; Delete
+              {isTeacher ? 'Edit Subject Marks' : 'Inline Edit, Comment & Delete'}
             </h3>
             <InlineLearnerEditor
               learner={entry.learner}
               results={entry.results}
               gradingScale={gradingScale}
+              isTeacher={isTeacher}
+              allowedSubjects={allowedSubjects}
               onLearnerUpdated={onLearnerUpdated}
               onResultUpdated={onResultUpdated}
               onResultDeleted={onResultDeleted}

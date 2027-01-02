@@ -17,6 +17,7 @@ import {
   Settings2,
   Sun,
   UserPlus,
+  Users,
 } from 'lucide-react';
 import type { ThemeMode } from '../hooks/useTheme';
 import {
@@ -38,7 +39,7 @@ import {
   exportLearnerReportCardPdf,
 } from '../lib/pdfExport';
 import { buildRankedLearners } from '../lib/ranking';
-import type { AssessmentResult, Learner, RankedLearner, School } from '../lib/types';
+import type { AssessmentResult, Learner, RankedLearner, School, Teacher } from '../lib/types';
 import { AddLearnerModal } from './AddLearnerModal';
 import { AnalyticsPanel } from './AnalyticsPanel';
 import { BatchMarkEntryModal } from './BatchMarkEntryModal';
@@ -48,6 +49,7 @@ import { PromoteClassModal } from './PromoteClassModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReportCardPreviewModal } from './ReportCardPreviewModal';
 import { SchoolDetailsModal } from './SchoolDetailsModal';
+import { TeachersModal } from './TeachersModal';
 
 interface SchoolWorkspaceProps {
   school: School;
@@ -57,6 +59,7 @@ interface SchoolWorkspaceProps {
   error: string | null;
   lastSyncedAt: number | null;
   isSuperAdmin: boolean;
+  teacherProfile?: Teacher | null;
   theme: ThemeMode;
   onToggleTheme: () => void;
   onBackToAdmin?: () => void;
@@ -76,6 +79,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
   error,
   lastSyncedAt,
   isSuperAdmin,
+  teacherProfile = null,
   theme,
   onToggleTheme,
   onBackToAdmin,
@@ -86,6 +90,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
   onResultsChange,
   onNotify,
 }) => {
+  const isTeacher = Boolean(teacherProfile);
   const [termFilter, setTermFilter] = useState<TermFilter>('Term 1');
   const [gradeFilter, setGradeFilter] = useState<string>('All Grades');
   const [subjectChoice, setSubjectChoice] = useState<string>('All Subjects');
@@ -98,6 +103,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
   const [showAddLearner, setShowAddLearner] = useState(false);
   const [showBatchMarks, setShowBatchMarks] = useState(false);
   const [showSchoolDetails, setShowSchoolDetails] = useState(false);
+  const [showTeachers, setShowTeachers] = useState(false);
   const [showPromote, setShowPromote] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -109,6 +115,29 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
       ? customSubjectFilter.trim() || 'All Subjects'
       : subjectChoice;
 
+  const hasRestrictedGrades = Boolean(
+    isTeacher && teacherProfile && teacherProfile.assignedGrades.length > 0,
+  );
+  const hasRestrictedSubjects = Boolean(
+    isTeacher && teacherProfile && teacherProfile.assignedSubjects.length > 0,
+  );
+
+  const assignedGradeSet = useMemo(
+    () =>
+      hasRestrictedGrades && teacherProfile
+        ? new Set(teacherProfile.assignedGrades.map((g) => g.trim().toLowerCase()))
+        : null,
+    [hasRestrictedGrades, teacherProfile],
+  );
+
+  const scopedLearners = useMemo(
+    () =>
+      assignedGradeSet
+        ? learners.filter((l) => assignedGradeSet.has(l.grade.trim().toLowerCase()))
+        : learners,
+    [learners, assignedGradeSet],
+  );
+
   // Natural-ordered grades: standard + any custom grades found on learners
   const availableGrades = useMemo(() => {
     const set = new Set<string>(STANDARD_GRADES);
@@ -118,14 +147,13 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
     return Array.from(set).sort(compareGradesNaturally);
   }, [learners]);
 
-  // Existing grades on actual learners (used in filter dropdown alongside standard)
+  // Existing grades on actual learners (scoped for teachers when assignedGrades is set)
   const filterGrades = useMemo(() => {
-    const set = new Set<string>(STANDARD_GRADES);
-    for (const l of learners) {
-      if (l.grade.trim()) set.add(l.grade.trim());
+    if (hasRestrictedGrades && teacherProfile) {
+      return [...teacherProfile.assignedGrades].sort(compareGradesNaturally);
     }
-    return Array.from(set).sort(compareGradesNaturally);
-  }, [learners]);
+    return availableGrades;
+  }, [hasRestrictedGrades, teacherProfile, availableGrades]);
 
   // Subjects: standard ECZ + any subjects present in saved results
   const availableSubjects = useMemo(() => {
@@ -135,6 +163,21 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   }, [results]);
+
+  const markEntrySubjects = useMemo(() => {
+    if (hasRestrictedSubjects && teacherProfile) {
+      return [...teacherProfile.assignedSubjects].sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' }),
+      );
+    }
+    return availableSubjects;
+  }, [hasRestrictedSubjects, teacherProfile, availableSubjects]);
+
+  // Keep grade filter aligned if a teacher has assigned classes
+  const activeGradeFilter =
+    gradeFilter !== 'All Grades' && !filterGrades.includes(gradeFilter)
+      ? 'All Grades'
+      : gradeFilter;
 
   // Existing assessment titles filtered by selected term & subject
   const availableTitles = useMemo(() => {
@@ -156,14 +199,14 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
   // Build rankings for selected filters
   const rankedAll = useMemo(
     () =>
-      buildRankedLearners(learners, results, {
+      buildRankedLearners(scopedLearners, results, {
         term: termFilter,
-        grade: gradeFilter,
+        grade: activeGradeFilter,
         subject: effectiveSubjectFilter,
         title: activeTitleFilter,
         gradingScale,
       }),
-    [learners, results, termFilter, gradeFilter, effectiveSubjectFilter, activeTitleFilter, gradingScale],
+    [scopedLearners, results, termFilter, activeGradeFilter, effectiveSubjectFilter, activeTitleFilter, gradingScale],
   );
 
   const visibleRanked = useMemo(() => {
@@ -315,56 +358,86 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
               Report Cards &amp; Class Rankings
             </h1>
             <p className="mt-1.5 text-xs sm:text-sm text-[var(--ink-secondary)] leading-relaxed">
-              {schoolMetaLine || 'Add school details to print address, phone, motto, and Head Teacher on report cards.'}
+              {schoolMetaLine || (isTeacher ? school.name : 'Add school details to print address, phone, motto, and Head Teacher on report cards.')}
               {lastSyncedAt ? (
                 <span className="text-[var(--ink-muted)]">
                   {' '}· Updated {new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               ) : null}
             </p>
+            {teacherProfile ? (
+              <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                Teacher: <strong className="text-[var(--ink)]">{teacherProfile.name}</strong>
+                {hasRestrictedGrades
+                  ? ` · Classes: ${teacherProfile.assignedGrades.join(', ')}`
+                  : ' · All classes'}
+                {hasRestrictedSubjects
+                  ? ` · Subjects: ${teacherProfile.assignedSubjects.join(', ')}`
+                  : ' · All subjects'}
+              </p>
+            ) : null}
             {school.motto ? (
               <p className="mt-0.5 text-xs italic text-[var(--ink-muted)]">&ldquo;{school.motto}&rdquo;</p>
             ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowAddLearner(true)}
-              className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs sm:text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap shrink-0"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Add Learners</span>
-            </button>
+            {!isTeacher ? (
+              <button
+                type="button"
+                onClick={() => setShowAddLearner(true)}
+                className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs sm:text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap shrink-0"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Add Learners</span>
+              </button>
+            ) : null}
 
             <button
               type="button"
               onClick={() => setShowBatchMarks(true)}
-              disabled={learners.length === 0}
-              className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs sm:text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              disabled={scopedLearners.length === 0}
+              className={`inline-flex items-center gap-1.5 min-h-[40px] rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 ${
+                isTeacher
+                  ? 'bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]'
+                  : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-muted)]'
+              }`}
             >
               <PenLine className="w-4 h-4" />
               <span>Enter Marks</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowPromote(true)}
-              disabled={learners.length === 0}
-              className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs sm:text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              <ArrowUpRight className="w-4 h-4" />
-              <span>Promote Class</span>
-            </button>
+            {!isTeacher ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowPromote(true)}
+                  disabled={learners.length === 0}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs sm:text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <ArrowUpRight className="w-4 h-4" />
+                  <span>Promote Class</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setShowSchoolDetails(true)}
-              className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs sm:text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] transition-colors whitespace-nowrap shrink-0"
-            >
-              <Settings2 className="w-4 h-4" />
-              <span>School Details</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTeachers(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs sm:text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Teachers</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowSchoolDetails(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs sm:text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Settings2 className="w-4 h-4" />
+                  <span>School Details</span>
+                </button>
+              </>
+            ) : null}
 
             <button
               type="button"
@@ -417,11 +490,13 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
               </label>
               <select
                 id="filter-grade"
-                value={gradeFilter}
+                value={activeGradeFilter}
                 onChange={(e) => setGradeFilter(e.target.value)}
                 className="w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
               >
-                <option value="All Grades">All Grades</option>
+                <option value="All Grades">
+                  {hasRestrictedGrades ? 'All Assigned Classes' : 'All Grades'}
+                </option>
                 {filterGrades.map((g) => (
                   <option key={g} value={g}>
                     {g}
@@ -541,7 +616,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                     school,
                     rankedAll,
                     termFilter,
-                    gradeFilter,
+                    activeGradeFilter,
                     effectiveSubjectFilter,
                   );
                   onNotify('Class ranking summary PDF downloaded.', 'success');
@@ -556,7 +631,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                 type="button"
                 disabled={rankedAll.length === 0}
                 onClick={() => {
-                  exportAllReportCardsPdf(school, rankedAll, termFilter, gradeFilter, results);
+                  exportAllReportCardsPdf(school, rankedAll, termFilter, activeGradeFilter, results);
                   onNotify(`Downloaded ${rankedAll.length} report cards in one PDF.`, 'success');
                 }}
                 className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
@@ -593,16 +668,20 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
           ) : visibleRanked.length === 0 ? (
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-6 py-14 text-center">
               <h2 className="text-base font-semibold text-[var(--ink)]">
-                {learners.length === 0
-                  ? 'No learners enrolled yet'
+                {scopedLearners.length === 0
+                  ? isTeacher && hasRestrictedGrades
+                    ? 'No learners in your assigned classes yet'
+                    : 'No learners enrolled yet'
                   : 'No learners match the current filters'}
               </h2>
               <p className="mt-1.5 text-sm text-[var(--ink-secondary)] max-w-md mx-auto">
-                {learners.length === 0
-                  ? 'Add a learner or paste an entire class list to start entering marks and generating report cards.'
+                {scopedLearners.length === 0
+                  ? isTeacher
+                    ? 'Ask the Head Teacher or school administrator to add learners to your classes.'
+                    : 'Add a learner or paste an entire class list to start entering marks and generating report cards.'
                   : 'Change the Grade / Class filter or clear your search query to view learners.'}
               </p>
-              {learners.length === 0 ? (
+              {scopedLearners.length === 0 && !isTeacher ? (
                 <button
                   type="button"
                   onClick={() => setShowAddLearner(true)}
@@ -700,7 +779,7 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                                 : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]'
                             }`}
                           >
-                            <span>Edit</span>
+                            <span>{isTeacher ? 'Marks' : 'Edit'}</span>
                             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
 
@@ -717,13 +796,15 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                             <Download className="w-3.5 h-3.5" />
                           </button>
 
-                          <ConfirmButton
-                            label="Delete"
-                            confirmLabel="Confirm"
-                            onConfirm={() => handleDeleteLearner(entry.learner)}
-                            compact
-                            iconOnly
-                          />
+                          {!isTeacher ? (
+                            <ConfirmButton
+                              label="Delete"
+                              confirmLabel="Confirm"
+                              onConfirm={() => handleDeleteLearner(entry.learner)}
+                              compact
+                              iconOnly
+                            />
+                          ) : null}
                         </div>
                       </div>
 
@@ -734,6 +815,8 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
                             learner={entry.learner}
                             results={entry.results}
                             gradingScale={gradingScale}
+                            isTeacher={isTeacher}
+                            allowedSubjects={hasRestrictedSubjects ? teacherProfile?.assignedSubjects : undefined}
                             onLearnerUpdated={handleLearnerUpdated}
                             onResultUpdated={handleResultUpdated}
                             onResultDeleted={handleResultDeleted}
@@ -751,46 +834,52 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
       </main>
 
       {/* Modals */}
-      <AddLearnerModal
-        open={showAddLearner}
-        schoolId={school.id}
-        availableGrades={availableGrades}
-        defaultGrade={gradeFilter}
-        onClose={() => setShowAddLearner(false)}
-        onAdded={(added) => {
-          const next = [...learners, ...added].sort((a, b) =>
-            a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
-          );
-          onLearnersChange(next);
-        }}
-        onNotify={onNotify}
-      />
+      {!isTeacher ? (
+        <AddLearnerModal
+          open={showAddLearner}
+          schoolId={school.id}
+          availableGrades={availableGrades}
+          defaultGrade={activeGradeFilter}
+          onClose={() => setShowAddLearner(false)}
+          onAdded={(added) => {
+            const next = [...learners, ...added].sort((a, b) =>
+              a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+            );
+            onLearnersChange(next);
+          }}
+          onNotify={onNotify}
+        />
+      ) : null}
 
       <BatchMarkEntryModal
         open={showBatchMarks}
         schoolId={school.id}
-        learners={learners}
-        availableGrades={availableGrades}
-        availableSubjects={availableSubjects}
+        learners={scopedLearners}
+        availableGrades={filterGrades}
+        availableSubjects={markEntrySubjects}
         defaultTerm={defaultBatchTerm}
-        defaultGrade={gradeFilter}
+        defaultGrade={activeGradeFilter}
         defaultSubject={effectiveSubjectFilter}
         gradingScale={gradingScale}
+        allowCustomSubject={!hasRestrictedSubjects}
+        allowAllGrades={!hasRestrictedGrades}
         onClose={() => setShowBatchMarks(false)}
         onSaved={(saved) => onResultsChange([...results, ...saved])}
         onNotify={onNotify}
       />
 
-      <PromoteClassModal
-        open={showPromote}
-        schoolId={school.id}
-        learners={learners}
-        availableGrades={availableGrades}
-        defaultSourceGrade={gradeFilter}
-        onClose={() => setShowPromote(false)}
-        onPromoted={(merged) => onLearnersChange(merged)}
-        onNotify={onNotify}
-      />
+      {!isTeacher ? (
+        <PromoteClassModal
+          open={showPromote}
+          schoolId={school.id}
+          learners={learners}
+          availableGrades={availableGrades}
+          defaultSourceGrade={activeGradeFilter}
+          onClose={() => setShowPromote(false)}
+          onPromoted={(merged) => onLearnersChange(merged)}
+          onNotify={onNotify}
+        />
+      ) : null}
 
       <ReportCardPreviewModal
         open={Boolean(previewEntry)}
@@ -800,6 +889,8 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
         termLabel={termFilter}
         rankedCount={rankedCount}
         gradingScale={gradingScale}
+        isTeacher={isTeacher}
+        allowedSubjects={hasRestrictedSubjects ? teacherProfile?.assignedSubjects : undefined}
         onClose={() => setPreviewLearnerId(null)}
         onLearnerUpdated={handleLearnerUpdated}
         onResultUpdated={handleResultUpdated}
@@ -807,20 +898,33 @@ export const SchoolWorkspace: React.FC<SchoolWorkspaceProps> = ({
         onNotify={onNotify}
       />
 
-      <SchoolDetailsModal
-        open={showSchoolDetails}
-        school={school}
-        learners={learners}
-        results={results}
-        isSuperAdmin={isSuperAdmin}
-        onClose={() => setShowSchoolDetails(false)}
-        onUpdated={onSchoolUpdated}
-        onDataRestored={(nextLearners, nextResults) => {
-          onLearnersChange(nextLearners);
-          onResultsChange(nextResults);
-        }}
-        onNotify={onNotify}
-      />
+      {!isTeacher ? (
+        <>
+          <TeachersModal
+            open={showTeachers}
+            school={school}
+            availableGrades={availableGrades}
+            availableSubjects={availableSubjects}
+            onClose={() => setShowTeachers(false)}
+            onNotify={onNotify}
+          />
+
+          <SchoolDetailsModal
+            open={showSchoolDetails}
+            school={school}
+            learners={learners}
+            results={results}
+            isSuperAdmin={isSuperAdmin}
+            onClose={() => setShowSchoolDetails(false)}
+            onUpdated={onSchoolUpdated}
+            onDataRestored={(nextLearners, nextResults) => {
+              onLearnersChange(nextLearners);
+              onResultsChange(nextResults);
+            }}
+            onNotify={onNotify}
+          />
+        </>
+      ) : null}
     </div>
   );
 };

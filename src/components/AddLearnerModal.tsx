@@ -28,7 +28,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   onNotify,
 }) => {
   const [tab, setTab] = useState<'single' | 'bulk'>('single');
-  const [selectedGrade, setSelectedGrade] = useState(defaultGrade || 'Grade 9');
+  const [selectedGrade, setSelectedGrade] = useState(defaultGrade || 'Grade 1');
   const [customGrade, setCustomGrade] = useState('');
   const [singleName, setSingleName] = useState('');
   const [bulkText, setBulkText] = useState('');
@@ -42,7 +42,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
     setBulkText('');
     setCustomGrade('');
     setSelectedGrade(
-      defaultGrade && defaultGrade !== 'All Grades' ? defaultGrade : availableGrades[0] || 'Grade 9',
+      defaultGrade && defaultGrade !== 'All Grades' ? defaultGrade : availableGrades[0] || 'Grade 1',
     );
   }, [open, defaultGrade, availableGrades]);
 

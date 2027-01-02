@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   query,
@@ -24,7 +25,7 @@ import {
 } from './constants';
 import type { SchoolBackupFile } from './backup';
 import { auth, db, firebaseConfig, handleFirestoreError, OperationType, withTimeout } from './firebase';
-import type { AssessmentResult, Learner, School } from './types';
+import type { AssessmentResult, Learner, School, Teacher } from './types';
 
 const MAX_BATCH_OPS = 450;
 
@@ -88,6 +89,25 @@ function mapResult(id: string, schoolId: string, data: DocumentData): Assessment
     maxScore: typeof data.maxScore === 'number' && Number.isFinite(data.maxScore) && data.maxScore > 0 ? data.maxScore : 100,
     gradeLabel: typeof data.gradeLabel === 'string' ? data.gradeLabel : '—',
     feedback: typeof data.feedback === 'string' ? data.feedback : '',
+    createdAt: toMillis(data.createdAt),
+    updatedAt: toMillis(data.updatedAt),
+  };
+}
+
+function mapTeacher(id: string, schoolId: string, data: DocumentData): Teacher {
+  return {
+    id,
+    schoolId: typeof data.schoolId === 'string' ? data.schoolId : schoolId,
+    name: typeof data.name === 'string' ? data.name : 'Unnamed Teacher',
+    email: typeof data.email === 'string' ? data.email : '',
+    linkedUid: typeof data.linkedUid === 'string' ? data.linkedUid : '',
+    assignedGrades: Array.isArray(data.assignedGrades)
+      ? data.assignedGrades.filter((g): g is string => typeof g === 'string' && g.trim().length > 0)
+      : [],
+    assignedSubjects: Array.isArray(data.assignedSubjects)
+      ? data.assignedSubjects.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [],
+    active: data.active !== false,
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
   };
@@ -349,11 +369,29 @@ export async function updateSchoolBranding(
  * Deletes a school together with its `learners` and `results` subcollections via chunked writeBatch.
  */
 export async function deleteSchoolCascade(schoolId: string): Promise<void> {
+  const teachersPath = `schools/${schoolId}/teachers`;
   const learnersPath = `schools/${schoolId}/learners`;
   const resultsPath = `schools/${schoolId}/results`;
   const schoolPath = `schools/${schoolId}`;
 
   try {
+    // Delete teachers and their direct lookup records
+    while (true) {
+      const snap = await getDocs(query(collection(db, teachersPath), limit(150)));
+      if (snap.empty) break;
+      const batch = writeBatch(db);
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        const email = typeof data.email === 'string' ? normalizeEmail(data.email) : '';
+        const uid = typeof data.linkedUid === 'string' ? data.linkedUid.trim() : '';
+        if (email) batch.delete(doc(db, 'teacherEmails', email));
+        if (uid) batch.delete(doc(db, 'teacherUids', uid));
+        batch.delete(d.ref);
+      });
+      await batch.commit();
+      if (snap.size < 150) break;
+    }
+
     // Delete results subcollection in batches
     while (true) {
       const snap = await getDocs(query(collection(db, resultsPath), limit(MAX_BATCH_OPS)));
@@ -377,6 +415,256 @@ export async function deleteSchoolCascade(schoolId: string): Promise<void> {
     await deleteDoc(doc(db, schoolPath));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, schoolPath);
+  }
+}
+
+// ---------- Teachers ----------
+
+export async function findMyTeacherAccess(): Promise<{ school: School; teacher: Teacher } | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+
+  try {
+    let schoolId = '';
+    let teacherId = '';
+
+    const uidSnap = await getDoc(doc(db, 'teacherUids', user.uid));
+    if (uidSnap.exists()) {
+      const data = uidSnap.data();
+      if (data.active === true && typeof data.schoolId === 'string' && typeof data.teacherId === 'string') {
+        schoolId = data.schoolId;
+        teacherId = data.teacherId;
+      }
+    }
+
+    if ((!schoolId || !teacherId) && user.emailVerified && user.email) {
+      const emailKey = normalizeEmail(user.email);
+      const emailSnap = await getDoc(doc(db, 'teacherEmails', emailKey));
+      if (emailSnap.exists()) {
+        const data = emailSnap.data();
+        if (data.active === true && typeof data.schoolId === 'string' && typeof data.teacherId === 'string') {
+          schoolId = data.schoolId;
+          teacherId = data.teacherId;
+        }
+      }
+    }
+
+    if (!schoolId || !teacherId) return null;
+
+    const [schoolSnap, teacherSnap] = await Promise.all([
+      getDoc(doc(db, 'schools', schoolId)),
+      getDoc(doc(db, `schools/${schoolId}/teachers`, teacherId)),
+    ]);
+
+    if (!schoolSnap.exists() || !teacherSnap.exists()) return null;
+    const teacher = mapTeacher(teacherSnap.id, schoolId, teacherSnap.data());
+    if (!teacher.active) return null;
+
+    return {
+      school: mapSchool(schoolSnap.id, schoolSnap.data()),
+      teacher,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'teacherUids');
+  }
+}
+
+export async function fetchSchoolTeachers(schoolId: string): Promise<Teacher[]> {
+  const path = `schools/${schoolId}/teachers`;
+  try {
+    const q = query(collection(db, path), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapTeacher(d.id, schoolId, d.data()))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export interface TeacherInput {
+  name: string;
+  email: string;
+  linkedUid?: string;
+  assignedGrades: string[];
+  assignedSubjects: string[];
+  active?: boolean;
+}
+
+function cleanStringList(items: string[], maxLen: number): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of items) {
+    const cleaned = sanitizeText(raw, 80);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+    if (out.length >= maxLen) break;
+  }
+  return out;
+}
+
+export async function addTeacherRecord(schoolId: string, input: TeacherInput): Promise<Teacher> {
+  const cleanName = sanitizeText(input.name, LIMITS.TEACHER_NAME_MAX);
+  const cleanEmail = normalizeEmail(input.email);
+  const cleanUid =
+    input.linkedUid && LIMITS.ID_PATTERN.test(input.linkedUid)
+      ? input.linkedUid.slice(0, LIMITS.ID_MAX)
+      : '';
+  const cleanGrades = cleanStringList(input.assignedGrades, LIMITS.TEACHER_GRADES_MAX);
+  const cleanSubjects = cleanStringList(input.assignedSubjects, LIMITS.TEACHER_SUBJECTS_MAX);
+  const active = input.active !== false;
+
+  const ref = doc(collection(db, `schools/${schoolId}/teachers`));
+  const batch = writeBatch(db);
+  batch.set(ref, {
+    schoolId,
+    name: cleanName,
+    email: cleanEmail,
+    linkedUid: cleanUid,
+    assignedGrades: cleanGrades,
+    assignedSubjects: cleanSubjects,
+    active,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'teacherEmails', cleanEmail), {
+    schoolId,
+    teacherId: ref.id,
+    email: cleanEmail,
+    active,
+    updatedAt: serverTimestamp(),
+  });
+  if (cleanUid) {
+    batch.set(doc(db, 'teacherUids', cleanUid), {
+      schoolId,
+      teacherId: ref.id,
+      linkedUid: cleanUid,
+      active,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+    const now = Date.now();
+    return {
+      id: ref.id,
+      schoolId,
+      name: cleanName,
+      email: cleanEmail,
+      linkedUid: cleanUid,
+      assignedGrades: cleanGrades,
+      assignedSubjects: cleanSubjects,
+      active,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `schools/${schoolId}/teachers/${ref.id}`);
+  }
+}
+
+export async function updateTeacherRecord(existing: Teacher, patch: TeacherInput): Promise<Teacher> {
+  const cleanName = sanitizeText(patch.name, LIMITS.TEACHER_NAME_MAX);
+  const cleanEmail = normalizeEmail(patch.email);
+  const cleanUid =
+    patch.linkedUid !== undefined
+      ? (patch.linkedUid && LIMITS.ID_PATTERN.test(patch.linkedUid) ? patch.linkedUid.slice(0, LIMITS.ID_MAX) : '')
+      : existing.linkedUid;
+  const cleanGrades = cleanStringList(patch.assignedGrades, LIMITS.TEACHER_GRADES_MAX);
+  const cleanSubjects = cleanStringList(patch.assignedSubjects, LIMITS.TEACHER_SUBJECTS_MAX);
+  const active = patch.active !== undefined ? patch.active : existing.active;
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, `schools/${existing.schoolId}/teachers`, existing.id), {
+    name: cleanName,
+    email: cleanEmail,
+    linkedUid: cleanUid,
+    assignedGrades: cleanGrades,
+    assignedSubjects: cleanSubjects,
+    active,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (existing.email && existing.email !== cleanEmail) {
+    batch.delete(doc(db, 'teacherEmails', existing.email));
+  }
+  batch.set(doc(db, 'teacherEmails', cleanEmail), {
+    schoolId: existing.schoolId,
+    teacherId: existing.id,
+    email: cleanEmail,
+    active,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (existing.linkedUid && existing.linkedUid !== cleanUid) {
+    batch.delete(doc(db, 'teacherUids', existing.linkedUid));
+  }
+  if (cleanUid) {
+    batch.set(doc(db, 'teacherUids', cleanUid), {
+      schoolId: existing.schoolId,
+      teacherId: existing.id,
+      linkedUid: cleanUid,
+      active,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+    return {
+      ...existing,
+      name: cleanName,
+      email: cleanEmail,
+      linkedUid: cleanUid,
+      assignedGrades: cleanGrades,
+      assignedSubjects: cleanSubjects,
+      active,
+      updatedAt: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `schools/${existing.schoolId}/teachers/${existing.id}`);
+  }
+}
+
+export async function updateTeacherLinkedUid(existing: Teacher, linkedUid: string): Promise<Teacher> {
+  const cleanUid = linkedUid.slice(0, LIMITS.ID_MAX);
+  const batch = writeBatch(db);
+  batch.update(doc(db, `schools/${existing.schoolId}/teachers`, existing.id), {
+    linkedUid: cleanUid,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'teacherUids', cleanUid), {
+    schoolId: existing.schoolId,
+    teacherId: existing.id,
+    linkedUid: cleanUid,
+    active: existing.active,
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await batch.commit();
+    return { ...existing, linkedUid: cleanUid, updatedAt: Date.now() };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `schools/${existing.schoolId}/teachers/${existing.id}`);
+  }
+}
+
+export async function deleteTeacherRecord(teacher: Teacher): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, `schools/${teacher.schoolId}/teachers`, teacher.id));
+  if (teacher.email) {
+    batch.delete(doc(db, 'teacherEmails', normalizeEmail(teacher.email)));
+  }
+  if (teacher.linkedUid) {
+    batch.delete(doc(db, 'teacherUids', teacher.linkedUid));
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `schools/${teacher.schoolId}/teachers/${teacher.id}`);
   }
 }
 

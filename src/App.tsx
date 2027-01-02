@@ -15,9 +15,10 @@ import {
   fetchSchoolLearners,
   fetchSchoolResults,
   findMySchool,
+  findMyTeacherAccess,
   listAllSchools,
 } from './lib/firestoreService';
-import type { AssessmentResult, Learner, School, SchoolCacheData, ToastItem } from './lib/types';
+import type { AssessmentResult, Learner, School, SchoolCacheData, Teacher, ToastItem } from './lib/types';
 
 function checkIsSuperAdmin(user: User | null): boolean {
   return Boolean(
@@ -39,8 +40,9 @@ function SchoolReportCardApp() {
   const [schoolsError, setSchoolsError] = useState<string | null>(null);
   const [schoolsSyncedAt, setSchoolsSyncedAt] = useState<number | null>(null);
 
-  // Active School Workspace state (used by both School Accounts and Super Admin opening a school)
+  // Active School Workspace state (used by School Accounts, Teachers, and Super Admin opening a school)
   const [activeSchool, setActiveSchool] = useState<School | null>(null);
+  const [teacherProfile, setTeacherProfile] = useState<Teacher | null>(null);
   const [learners, setLearners] = useState<Learner[]>([]);
   const [results, setResults] = useState<AssessmentResult[]>([]);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
@@ -143,6 +145,7 @@ function SchoolReportCardApp() {
 
       if (!nextUser) {
         setActiveSchool(null);
+        setTeacherProfile(null);
         setLearners([]);
         setResults([]);
         setSchools([]);
@@ -155,12 +158,15 @@ function SchoolReportCardApp() {
 
       if (checkIsSuperAdmin(nextUser)) {
         setActiveSchool(null);
+        setTeacherProfile(null);
         await loadAdminSchools(nextUser.uid, true);
       } else {
         // Hydrate cached school immediately for fast perceived boot & offline support
         const cachedSchool = readCache<School>(nextUser.uid, 'my-school');
+        const cachedTeacher = readCache<Teacher | null>(nextUser.uid, 'my-teacher');
         if (cachedSchool) {
           setActiveSchool(cachedSchool);
+          setTeacherProfile(cachedTeacher ?? null);
           const cachedWs = readCache<SchoolCacheData>(nextUser.uid, `workspace:${cachedSchool.id}`);
           if (cachedWs) {
             setLearners(cachedWs.learners);
@@ -172,23 +178,42 @@ function SchoolReportCardApp() {
         setWorkspaceLoading(true);
         try {
           const found = await findMySchool();
-          if (!found) {
-            clearUserCache(nextUser.uid);
-            setActiveSchool(null);
-            setLearners([]);
-            setResults([]);
-            setNoLinkedSchool(true);
-            setWorkspaceLoading(false);
+          if (found) {
+            if (cachedSchool && cachedSchool.id !== found.id) {
+              clearUserCache(nextUser.uid);
+              setLearners([]);
+              setResults([]);
+            }
+            setActiveSchool(found);
+            setTeacherProfile(null);
+            writeCache(nextUser.uid, 'my-school', found);
+            writeCache(nextUser.uid, 'my-teacher', null);
+            await loadSchoolWorkspaceData(nextUser.uid, found, true);
             return;
           }
-          if (cachedSchool && cachedSchool.id !== found.id) {
-            clearUserCache(nextUser.uid);
-            setLearners([]);
-            setResults([]);
+
+          const teacherAccess = await findMyTeacherAccess();
+          if (teacherAccess) {
+            if (cachedSchool && cachedSchool.id !== teacherAccess.school.id) {
+              clearUserCache(nextUser.uid);
+              setLearners([]);
+              setResults([]);
+            }
+            setActiveSchool(teacherAccess.school);
+            setTeacherProfile(teacherAccess.teacher);
+            writeCache(nextUser.uid, 'my-school', teacherAccess.school);
+            writeCache(nextUser.uid, 'my-teacher', teacherAccess.teacher);
+            await loadSchoolWorkspaceData(nextUser.uid, teacherAccess.school, true);
+            return;
           }
-          setActiveSchool(found);
-          writeCache(nextUser.uid, 'my-school', found);
-          await loadSchoolWorkspaceData(nextUser.uid, found, true);
+
+          clearUserCache(nextUser.uid);
+          setActiveSchool(null);
+          setTeacherProfile(null);
+          setLearners([]);
+          setResults([]);
+          setNoLinkedSchool(true);
+          setWorkspaceLoading(false);
         } catch (err) {
           setWorkspaceError(parseFriendlyError(err));
           setWorkspaceLoading(false);
@@ -207,6 +232,7 @@ function SchoolReportCardApp() {
         clearUserCache(uidToClear);
       }
       setActiveSchool(null);
+      setTeacherProfile(null);
       setLearners([]);
       setResults([]);
       setSchools([]);
@@ -344,14 +370,14 @@ function SchoolReportCardApp() {
         <main className="flex-1 flex items-center justify-center p-6">
           <div className="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
             <h1 className="font-display text-xl font-semibold text-[var(--ink)]">
-              No school linked to this account
+              No school or teacher account linked
             </h1>
             <p className="mt-2 text-sm text-[var(--ink-secondary)] leading-relaxed">
-              You are signed in as <strong className="text-[var(--ink)]">{user.email}</strong>, but no school workspace is assigned to this account yet.
+              You are signed in as <strong className="text-[var(--ink)]">{user.email}</strong>, but no active school or teacher workspace is assigned to this account yet.
             </p>
             {!user.emailVerified ? (
               <p className="mt-2 text-xs text-[var(--warning)]">
-                If your school uses Google sign-in or email verification, verify your email address or ask the administrator to link your account password.
+                If your school uses Google sign-in or email verification, verify your email address or ask the Head Teacher or administrator to link your account password.
               </p>
             ) : null}
             <button
@@ -425,7 +451,7 @@ function SchoolReportCardApp() {
     );
   }
 
-  // School Account workspace (isolated to their own school only)
+  // School Account or Teacher workspace (isolated to their own school only)
   if (activeSchool) {
     return (
       <>
@@ -437,6 +463,7 @@ function SchoolReportCardApp() {
           error={workspaceError}
           lastSyncedAt={workspaceSyncedAt}
           isSuperAdmin={false}
+          teacherProfile={teacherProfile}
           theme={theme}
           onToggleTheme={toggleTheme}
           onRefresh={() => loadSchoolWorkspaceData(user.uid, activeSchool, false)}

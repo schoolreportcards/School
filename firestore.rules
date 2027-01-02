@@ -49,7 +49,7 @@ service cloud.firestore {
       );
     }
 
-    function isSchoolMember(schoolId) {
+    function isSchoolAdminOrSuper(schoolId) {
       return isSignedIn() && (
         isSuperAdmin()
         || (
@@ -57,6 +57,23 @@ service cloud.firestore {
           && isSchoolOwnerData(get(/databases/$(database)/documents/schools/$(schoolId)).data)
         )
       );
+    }
+
+    function isTeacherOfSchool(schoolId) {
+      return isSignedIn() && (
+        (request.auth.uid is string
+          && exists(/databases/$(database)/documents/teacherUids/$(request.auth.uid))
+          && get(/databases/$(database)/documents/teacherUids/$(request.auth.uid)).data.schoolId == schoolId
+          && get(/databases/$(database)/documents/teacherUids/$(request.auth.uid)).data.active == true)
+        || (hasVerifiedEmail()
+          && exists(/databases/$(database)/documents/teacherEmails/$(request.auth.token.email.lower()))
+          && get(/databases/$(database)/documents/teacherEmails/$(request.auth.token.email.lower())).data.schoolId == schoolId
+          && get(/databases/$(database)/documents/teacherEmails/$(request.auth.token.email.lower())).data.active == true)
+      );
+    }
+
+    function isSchoolMember(schoolId) {
+      return isSchoolAdminOrSuper(schoolId) || isTeacherOfSchool(schoolId);
     }
 
     // ---------- Validation Blueprints (Synced with firebase-blueprint.json) ----------
@@ -73,6 +90,12 @@ service cloud.firestore {
       return uid is string
         && uid.size() <= 128
         && (uid == '' || uid.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function isValidStringArray(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 80));
     }
 
     function isValidSchool(data) {
@@ -147,12 +170,116 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidTeacher(data, schoolId) {
+      return data.keys().hasAll([
+          'schoolId', 'name', 'email', 'linkedUid',
+          'assignedGrades', 'assignedSubjects', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'schoolId', 'name', 'email', 'linkedUid',
+          'assignedGrades', 'assignedSubjects', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.schoolId is string && data.schoolId == schoolId && isValidId(data.schoolId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidSchoolEmail(data.email)
+        && isValidLinkedUid(data.linkedUid)
+        && isValidStringArray(data.assignedGrades, 20)
+        && isValidStringArray(data.assignedSubjects, 30)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherUidLink(data, uid) {
+      return data.keys().hasAll(['schoolId', 'teacherId', 'linkedUid', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['schoolId', 'teacherId', 'linkedUid', 'active', 'updatedAt'])
+        && data.schoolId is string && isValidId(data.schoolId)
+        && data.teacherId is string && isValidId(data.teacherId)
+        && data.linkedUid is string && data.linkedUid == uid && isValidId(data.linkedUid)
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherEmailLink(data, emailKey) {
+      return data.keys().hasAll(['schoolId', 'teacherId', 'email', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['schoolId', 'teacherId', 'email', 'active', 'updatedAt'])
+        && data.schoolId is string && isValidId(data.schoolId)
+        && data.teacherId is string && isValidId(data.teacherId)
+        && isValidSchoolEmail(data.email) && data.email == emailKey
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- /teacherUids/{uid} & /teacherEmails/{emailKey} ----------
+
+    match /teacherUids/{uid} {
+      allow get: if isSignedIn()
+        && isValidId(uid)
+        && (
+          isSuperAdmin()
+          || request.auth.uid == uid
+          || isSchoolAdminOrSuper(existing().schoolId)
+        );
+
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidTeacherUidLink(incoming(), uid)
+        && incoming().updatedAt == request.time
+        && isSchoolAdminOrSuper(incoming().schoolId);
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidTeacherUidLink(incoming(), uid)
+        && incoming().schoolId == existing().schoolId
+        && incoming().linkedUid == existing().linkedUid
+        && incoming().updatedAt == request.time
+        && isSchoolAdminOrSuper(existing().schoolId);
+
+      allow delete: if isSignedIn()
+        && isValidId(uid)
+        && isSchoolAdminOrSuper(existing().schoolId);
+    }
+
+    match /teacherEmails/{emailKey} {
+      allow get: if isSignedIn()
+        && isValidSchoolEmail(emailKey)
+        && (
+          isSuperAdmin()
+          || (hasVerifiedEmail() && request.auth.token.email.lower() == emailKey)
+          || isSchoolAdminOrSuper(existing().schoolId)
+        );
+
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidSchoolEmail(emailKey)
+        && isValidTeacherEmailLink(incoming(), emailKey)
+        && incoming().updatedAt == request.time
+        && isSchoolAdminOrSuper(incoming().schoolId);
+
+      allow update: if isSignedIn()
+        && isValidSchoolEmail(emailKey)
+        && isValidTeacherEmailLink(incoming(), emailKey)
+        && incoming().schoolId == existing().schoolId
+        && incoming().email == existing().email
+        && incoming().updatedAt == request.time
+        && isSchoolAdminOrSuper(existing().schoolId);
+
+      allow delete: if isSignedIn()
+        && isValidSchoolEmail(emailKey)
+        && isSchoolAdminOrSuper(existing().schoolId);
+    }
+
     // ---------- /schools/{schoolId} ----------
 
     match /schools/{schoolId} {
       allow get: if isSignedIn()
         && isValidId(schoolId)
-        && (isSuperAdmin() || isSchoolOwnerData(existing()));
+        && (isSuperAdmin() || isSchoolOwnerData(existing()) || isTeacherOfSchool(schoolId));
 
       allow list: if isSignedIn()
         && (isSuperAdmin() || isSchoolOwnerData(existing()));
@@ -186,6 +313,47 @@ service cloud.firestore {
         && isValidId(schoolId)
         && isSuperAdmin();
 
+      // ---------- /schools/{schoolId}/teachers/{teacherId} ----------
+
+      match /teachers/{teacherId} {
+        allow get: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(teacherId)
+          && (
+            isSchoolAdminOrSuper(schoolId)
+            || existing().linkedUid == request.auth.uid
+            || (hasVerifiedEmail() && existing().email == request.auth.token.email.lower())
+          );
+
+        allow list: if isSignedIn()
+          && isSchoolAdminOrSuper(schoolId);
+
+        allow create: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(teacherId)
+          && isValidTeacher(incoming(), schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isSchoolAdminOrSuper(schoolId);
+
+        allow update: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(teacherId)
+          && isValidTeacher(incoming(), schoolId)
+          && incoming().schoolId == existing().schoolId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'email', 'linkedUid', 'assignedGrades', 'assignedSubjects', 'active', 'updatedAt'
+          ])
+          && isSchoolAdminOrSuper(schoolId);
+
+        allow delete: if isSignedIn()
+          && isValidId(schoolId)
+          && isValidId(teacherId)
+          && isSchoolAdminOrSuper(schoolId);
+      }
+
       // ---------- /schools/{schoolId}/learners/{learnerId} ----------
 
       match /learners/{learnerId} {
@@ -203,7 +371,7 @@ service cloud.firestore {
           && isValidLearner(incoming(), schoolId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && isSchoolMember(schoolId);
+          && isSchoolAdminOrSuper(schoolId);
 
         allow update: if isSignedIn()
           && isValidId(schoolId)
@@ -215,12 +383,12 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'grade', 'notes', 'daysPresent', 'totalDays', 'conduct', 'updatedAt'
           ])
-          && isSchoolMember(schoolId);
+          && isSchoolAdminOrSuper(schoolId);
 
         allow delete: if isSignedIn()
           && isValidId(schoolId)
           && isValidId(learnerId)
-          && isSchoolMember(schoolId);
+          && isSchoolAdminOrSuper(schoolId);
       }
 
       // ---------- /schools/{schoolId}/results/{resultId} ----------
@@ -259,7 +427,7 @@ service cloud.firestore {
         allow delete: if isSignedIn()
           && isValidId(schoolId)
           && isValidId(resultId)
-          && isSchoolMember(schoolId);
+          && isSchoolAdminOrSuper(schoolId);
       }
     }
   }
