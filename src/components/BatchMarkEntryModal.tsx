@@ -5,6 +5,7 @@ import {
   type AcademicTerm,
   ASSESSMENT_TYPES,
   calculatePercentage,
+  computeAutoFeedback,
   computeGradeLabel,
   CUSTOM_ASSESSMENT_OPTION,
   CUSTOM_SUBJECT_OPTION,
@@ -37,6 +38,7 @@ interface BatchMarkEntryModalProps {
 interface DraftRow {
   score: string;
   feedback: string;
+  manualFeedback?: boolean;
 }
 
 export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
@@ -119,15 +121,28 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
     titleChoice === CUSTOM_ASSESSMENT_OPTION ? customTitle.trim() : titleChoice;
   const previewTitle = ensureTermPrefix(effectiveTitle, term);
 
-  const setRowField = (learnerId: string, field: keyof DraftRow, value: string) => {
-    setDrafts((prev) => ({
-      ...prev,
-      [learnerId]: {
-        score: prev[learnerId]?.score ?? '',
-        feedback: prev[learnerId]?.feedback ?? '',
-        [field]: value,
-      },
-    }));
+  const setRowField = (learnerId: string, field: 'score' | 'feedback', value: string) => {
+    setDrafts((prev) => {
+      const existing = prev[learnerId] ?? { score: '', feedback: '', manualFeedback: false };
+      if (field === 'feedback') {
+        const isCleared = value.trim() === '';
+        return {
+          ...prev,
+          [learnerId]: {
+            ...existing,
+            feedback: value,
+            manualFeedback: !isCleared,
+          },
+        };
+      }
+      return {
+        ...prev,
+        [learnerId]: {
+          ...existing,
+          score: value,
+        },
+      };
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -157,6 +172,11 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
         return;
       }
       const pct = calculatePercentage(numericScore, numericMax);
+      const rowDraft = drafts[learner.id];
+      const resolvedFeedback =
+        rowDraft?.manualFeedback && rowDraft.feedback.trim()
+          ? rowDraft.feedback
+          : computeAutoFeedback(pct);
       items.push({
         learnerId: learner.id,
         term,
@@ -165,7 +185,7 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
         score: numericScore,
         maxScore: numericMax,
         gradeLabel: computeGradeLabel(pct, gradingScale),
-        feedback: drafts[learner.id]?.feedback ?? '',
+        feedback: resolvedFeedback,
       });
     }
 
@@ -369,16 +389,21 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
                   <th className="py-2.5 px-3 border-b border-[var(--border)]">Pupil</th>
                   <th className="py-2.5 px-3 border-b border-[var(--border)] w-28">Score</th>
                   <th className="py-2.5 px-3 border-b border-[var(--border)] w-28 text-right">% / Grade</th>
-                  <th className="py-2.5 px-3 border-b border-[var(--border)] min-w-[180px]">Feedback (optional)</th>
+                  <th className="py-2.5 px-3 border-b border-[var(--border)] min-w-[180px]">Feedback (auto)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)] text-sm">
                 {classLearners.map((learner) => {
-                  const row = drafts[learner.id] ?? { score: '', feedback: '' };
+                  const row = drafts[learner.id] ?? { score: '', feedback: '', manualFeedback: false };
                   const raw = row.score.trim();
                   const parsed = raw !== '' ? Number(raw) : NaN;
                   const isBad = raw !== '' && (!Number.isFinite(parsed) || parsed < 0 || !validMax || parsed > numericMax);
                   const pct = !isBad && raw !== '' ? calculatePercentage(parsed, numericMax) : null;
+                  const displayedFeedback = row.manualFeedback
+                    ? row.feedback
+                    : pct !== null
+                      ? computeAutoFeedback(pct)
+                      : '';
 
                   return (
                     <tr key={learner.id} className="hover:bg-[var(--surface-muted)]/30">
@@ -419,9 +444,9 @@ export const BatchMarkEntryModal: React.FC<BatchMarkEntryModalProps> = ({
                         <input
                           type="text"
                           maxLength={LIMITS.FEEDBACK_MAX}
-                          value={row.feedback}
+                          value={displayedFeedback}
                           onChange={(e) => setRowField(learner.id, 'feedback', e.target.value)}
-                          placeholder="e.g. Good progress"
+                          placeholder="Auto-filled from score"
                           aria-label={`Feedback for ${learner.name}`}
                           className="w-full min-h-[38px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:outline-none"
                         />

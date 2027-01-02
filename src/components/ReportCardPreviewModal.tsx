@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Copy, Download, Mail, MessageCircle, MessageSquare, Pencil, Printer } from 'lucide-react';
 import {
   calculatePercentage,
+  computeAutoFeedback,
   formatAssessmentTitleForReport,
   formatOrdinal,
   type GradingScale,
@@ -273,7 +274,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
                               {row.gradeLabel}
                             </td>
                             <td className="py-2.5 pl-2 text-xs text-[var(--ink-secondary)]">
-                              {row.feedback || '—'}
+                              {row.feedback || computeAutoFeedback(row.averagePercent)}
                             </td>
                           </tr>
                         ))
@@ -318,7 +319,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
                               {r.gradeLabel}
                             </td>
                             <td className="py-2 text-xs text-[var(--ink-secondary)]">
-                              {r.feedback || '—'}
+                              {r.feedback || computeAutoFeedback(pct)}
                             </td>
                           </tr>
                         );
@@ -367,7 +368,7 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
                             {r.gradeLabel}
                           </td>
                           <td className="py-2.5 text-xs text-[var(--ink-secondary)]">
-                            {r.feedback || '—'}
+                            {r.feedback || computeAutoFeedback(pct)}
                           </td>
                         </tr>
                       );

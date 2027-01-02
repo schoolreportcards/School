@@ -2,6 +2,7 @@ import {
   ACADEMIC_TERMS,
   type AcademicTerm,
   calculatePercentage,
+  computeAutoFeedback,
   computeGradeLabel,
   formatAssessmentTitleForReport,
   type GradingScale,
@@ -256,7 +257,7 @@ export function buildSubjectMatrix(
         item.endOfTerm?.feedback?.trim() ||
         item.midtest?.feedback?.trim() ||
         item.test1?.feedback?.trim() ||
-        '';
+        computeAutoFeedback(avg);
       return {
         subject: item.subject,
         test1: item.test1,

@@ -1,6 +1,11 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { calculatePercentage, formatAssessmentTitleForReport, formatOrdinal } from './constants';
+import {
+  calculatePercentage,
+  computeAutoFeedback,
+  formatAssessmentTitleForReport,
+  formatOrdinal,
+} from './constants';
 import { buildSubjectMatrix, computeTermProgression } from './ranking';
 import type { AssessmentResult, RankedLearner, School } from './types';
 
@@ -229,7 +234,7 @@ function drawReportCardPage(
       formatCell(row.endOfTerm),
       `${row.averagePercent.toFixed(1)}%`,
       row.gradeLabel,
-      row.feedback || '—',
+      row.feedback || computeAutoFeedback(row.averagePercent),
     ]);
 
     if (matrixBody.length > 0 || otherResults.length === 0) {
@@ -294,7 +299,7 @@ function drawReportCardPage(
           `${r.score} / ${r.maxScore}`,
           `${pct.toFixed(1)}%`,
           r.gradeLabel,
-          r.feedback || '—',
+          r.feedback || computeAutoFeedback(pct),
         ];
       });
       autoTable(doc, {
@@ -338,7 +343,7 @@ function drawReportCardPage(
         `${r.score} / ${r.maxScore}`,
         `${pct.toFixed(1)}%`,
         r.gradeLabel,
-        r.feedback || '—',
+        r.feedback || computeAutoFeedback(pct),
       ];
     });
 
