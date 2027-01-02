@@ -15,9 +15,9 @@ export type AcademicTerm = (typeof ACADEMIC_TERMS)[number];
 export type TermFilter = AcademicTerm | 'All Terms';
 
 export const ASSESSMENT_TYPES = [
-  'First Test',
-  'Mid Term',
-  'End of Term Test',
+  'Test 1',
+  'Midtest',
+  'End of Term',
 ] as const;
 export type AssessmentType = (typeof ASSESSMENT_TYPES)[number];
 export const CUSTOM_ASSESSMENT_OPTION = '__custom_assessment__';
@@ -166,8 +166,10 @@ export function ensureTermPrefix(title: string, term: AcademicTerm): string {
 }
 
 /**
- * Removes the redundant "Term X - " prefix when a report card is scoped to a single term,
- * while keeping it when viewing "All Terms" so rows remain distinguishable.
+ * Formats an assessment title for PDFs and report cards:
+ * - Normalizes standard aliases to "Test 1", "Midtest", or "End of Term".
+ * - Removes the redundant "Term X - " prefix when scoped to a single term,
+ *   while keeping it when viewing "All Terms" so rows remain distinguishable.
  */
 export function formatAssessmentTitleForReport(
   title: string,
@@ -175,10 +177,23 @@ export function formatAssessmentTitleForReport(
   termLabel: string,
 ): string {
   const cleaned = title.trim();
-  if (!cleaned || termLabel === 'All Terms') return cleaned;
+  if (!cleaned) return '';
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const stripped = cleaned.replace(new RegExp(`^${escaped}\\s*[-:]\\s*`, 'i'), '').trim();
-  return stripped || cleaned;
+  const stripped = cleaned.replace(new RegExp(`^${escaped}\\s*[-:]\\s*`, 'i'), '').trim() || cleaned;
+
+  let normalized = stripped;
+  if (/^(first\s*test|test\s*1)$/i.test(stripped)) {
+    normalized = 'Test 1';
+  } else if (/^(mid\s*[- ]?\s*term(\s*test|\s*exam)?|mid\s*[- ]?\s*test)$/i.test(stripped)) {
+    normalized = 'Midtest';
+  } else if (/^(end\s+of\s+term(\s*test|\s*exam)?)$/i.test(stripped)) {
+    normalized = 'End of Term';
+  }
+
+  if (termLabel === 'All Terms') {
+    return `${term} - ${normalized}`;
+  }
+  return normalized;
 }
 
 export function calculatePercentage(score: number, maxScore: number): number {
