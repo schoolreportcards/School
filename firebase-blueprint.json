@@ -54,6 +54,11 @@
           "maxLength": 60000,
           "description": "Compressed Head Teacher signature image data URL printed above the bottom-left signature line."
         },
+        "classTeacherSignatureDataUrl": {
+          "type": "string",
+          "maxLength": 60000,
+          "description": "Compressed Class Teacher signature image data URL printed above the bottom-right signature line."
+        },
         "dateStampDataUrl": {
           "type": "string",
           "maxLength": 60000,

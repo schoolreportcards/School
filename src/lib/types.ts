@@ -11,6 +11,7 @@ export interface School {
   linkedUid: string;
   logoDataUrl?: string;
   headTeacherSignatureDataUrl?: string;
+  classTeacherSignatureDataUrl?: string;
   dateStampDataUrl?: string;
   academicYear?: string;
   closingDate?: string;

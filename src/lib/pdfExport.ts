@@ -491,8 +491,11 @@ function drawReportCardPage(
     );
   }
 
-  // Bottom-Right: Class Teacher
+  // Bottom-Right: Class Teacher (+ optional uploaded signature)
   const rightLineStart = pageWidth - marginX - lineWidth;
+  if (school.classTeacherSignatureDataUrl) {
+    addFittedDataUrlImage(doc, school.classTeacherSignatureDataUrl, rightLineStart, lineY - 1, 52, 16, 'left');
+  }
   doc.setDrawColor(...ink);
   doc.line(rightLineStart, lineY, pageWidth - marginX, lineY);
   doc.setFont('helvetica', 'bold');
@@ -650,6 +653,9 @@ export function exportClassRankingPdf(
   }
 
   const rightStart = pageWidth - marginX - 60;
+  if (school.classTeacherSignatureDataUrl) {
+    addFittedDataUrlImage(doc, school.classTeacherSignatureDataUrl, rightStart, lineY - 1, 44, 12, 'left');
+  }
   doc.line(rightStart, lineY, pageWidth - marginX, lineY);
   doc.text('Class Teacher', rightStart, lineY + 4.5);
 

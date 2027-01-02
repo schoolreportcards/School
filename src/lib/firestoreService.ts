@@ -53,6 +53,8 @@ function mapSchool(id: string, data: DocumentData): School {
     logoDataUrl: typeof data.logoDataUrl === 'string' ? data.logoDataUrl : '',
     headTeacherSignatureDataUrl:
       typeof data.headTeacherSignatureDataUrl === 'string' ? data.headTeacherSignatureDataUrl : '',
+    classTeacherSignatureDataUrl:
+      typeof data.classTeacherSignatureDataUrl === 'string' ? data.classTeacherSignatureDataUrl : '',
     dateStampDataUrl: typeof data.dateStampDataUrl === 'string' ? data.dateStampDataUrl : '',
     academicYear: typeof data.academicYear === 'string' ? data.academicYear : '',
     closingDate: typeof data.closingDate === 'string' ? data.closingDate : '',
@@ -303,6 +305,7 @@ export async function updateSchoolBranding(
     | 'headTeacher'
     | 'logoDataUrl'
     | 'headTeacherSignatureDataUrl'
+    | 'classTeacherSignatureDataUrl'
     | 'dateStampDataUrl'
     | 'academicYear'
     | 'closingDate'
@@ -323,6 +326,10 @@ export async function updateSchoolBranding(
     patch.headTeacherSignatureDataUrl !== undefined
       ? patch.headTeacherSignatureDataUrl.slice(0, LIMITS.SIGNATURE_DATA_URL_MAX)
       : (existing.headTeacherSignatureDataUrl ?? '');
+  const cleanClassSignature =
+    patch.classTeacherSignatureDataUrl !== undefined
+      ? patch.classTeacherSignatureDataUrl.slice(0, LIMITS.SIGNATURE_DATA_URL_MAX)
+      : (existing.classTeacherSignatureDataUrl ?? '');
   const cleanStamp =
     patch.dateStampDataUrl !== undefined
       ? patch.dateStampDataUrl.slice(0, LIMITS.DATESTAMP_DATA_URL_MAX)
@@ -340,6 +347,7 @@ export async function updateSchoolBranding(
     cleanHeadTeacher === existing.headTeacher &&
     cleanLogo === (existing.logoDataUrl ?? '') &&
     cleanSignature === (existing.headTeacherSignatureDataUrl ?? '') &&
+    cleanClassSignature === (existing.classTeacherSignatureDataUrl ?? '') &&
     cleanStamp === (existing.dateStampDataUrl ?? '') &&
     cleanYear === (existing.academicYear ?? '') &&
     cleanClosing === (existing.closingDate ?? '') &&
@@ -359,6 +367,7 @@ export async function updateSchoolBranding(
       headTeacher: cleanHeadTeacher,
       logoDataUrl: cleanLogo,
       headTeacherSignatureDataUrl: cleanSignature,
+      classTeacherSignatureDataUrl: cleanClassSignature,
       dateStampDataUrl: cleanStamp,
       academicYear: cleanYear,
       closingDate: cleanClosing,
@@ -375,6 +384,7 @@ export async function updateSchoolBranding(
       headTeacher: cleanHeadTeacher,
       logoDataUrl: cleanLogo,
       headTeacherSignatureDataUrl: cleanSignature,
+      classTeacherSignatureDataUrl: cleanClassSignature,
       dateStampDataUrl: cleanStamp,
       academicYear: cleanYear,
       closingDate: cleanClosing,

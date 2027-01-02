@@ -56,6 +56,7 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
   const [headTeacher, setHeadTeacher] = useState(school.headTeacher);
   const [logoDataUrl, setLogoDataUrl] = useState(school.logoDataUrl ?? '');
   const [signatureDataUrl, setSignatureDataUrl] = useState(school.headTeacherSignatureDataUrl ?? '');
+  const [classSignatureDataUrl, setClassSignatureDataUrl] = useState(school.classTeacherSignatureDataUrl ?? '');
   const [dateStampDataUrl, setDateStampDataUrl] = useState(school.dateStampDataUrl ?? '');
   const [academicYear, setAcademicYear] = useState(school.academicYear ?? '');
   const [closingDate, setClosingDate] = useState(school.closingDate ?? '');
@@ -63,9 +64,11 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
   const [gradingScale, setGradingScale] = useState<GradingScale>(school.gradingScale ?? 'ecz');
   const [logoBusy, setLogoBusy] = useState(false);
   const [signatureBusy, setSignatureBusy] = useState(false);
+  const [classSignatureBusy, setClassSignatureBusy] = useState(false);
   const [stampBusy, setStampBusy] = useState(false);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const signatureInputRef = useRef<HTMLInputElement | null>(null);
+  const classSignatureInputRef = useRef<HTMLInputElement | null>(null);
   const stampInputRef = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -94,6 +97,7 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
     setHeadTeacher(school.headTeacher);
     setLogoDataUrl(school.logoDataUrl ?? '');
     setSignatureDataUrl(school.headTeacherSignatureDataUrl ?? '');
+    setClassSignatureDataUrl(school.classTeacherSignatureDataUrl ?? '');
     setDateStampDataUrl(school.dateStampDataUrl ?? '');
     setAcademicYear(school.academicYear ?? '');
     setClosingDate(school.closingDate ?? '');
@@ -101,6 +105,7 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
     setGradingScale(school.gradingScale ?? 'ecz');
     setLogoBusy(false);
     setSignatureBusy(false);
+    setClassSignatureBusy(false);
     setStampBusy(false);
     setErrorMsg(null);
     setCopiedLink(false);
@@ -119,6 +124,9 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
     }
     if (signatureInputRef.current) {
       signatureInputRef.current.value = '';
+    }
+    if (classSignatureInputRef.current) {
+      classSignatureInputRef.current.value = '';
     }
     if (stampInputRef.current) {
       stampInputRef.current.value = '';
@@ -157,6 +165,24 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
       setSignatureBusy(false);
       if (signatureInputRef.current) {
         signatureInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleSelectClassSignature = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrorMsg(null);
+    setClassSignatureBusy(true);
+    try {
+      const compressed = await compressSignatureImage(file);
+      setClassSignatureDataUrl(compressed);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not process Class Teacher signature image.');
+    } finally {
+      setClassSignatureBusy(false);
+      if (classSignatureInputRef.current) {
+        classSignatureInputRef.current.value = '';
       }
     }
   };
@@ -256,6 +282,7 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
         headTeacher,
         logoDataUrl,
         headTeacherSignatureDataUrl: signatureDataUrl,
+        classTeacherSignatureDataUrl: classSignatureDataUrl,
         dateStampDataUrl,
         academicYear,
         closingDate,
@@ -410,7 +437,7 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
             </div>
           </div>
 
-          {/* Head Teacher Signature & Official School Datestamp */}
+          {/* Head Teacher Signature, Class Teacher Signature & Official School Datestamp */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-3 border-b border-[var(--border)]">
             <div className="space-y-2">
               <div className="text-xs font-medium text-[var(--ink-secondary)]">
@@ -497,6 +524,50 @@ export const SchoolDetailsModal: React.FC<SchoolDetailsModalProps> = ({
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   onChange={(e) => void handleSelectStamp(e)}
+                  className="hidden"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-[var(--ink-secondary)]">
+                Class Teacher Signature
+              </div>
+              <div className="h-16 w-full rounded-lg border border-[var(--border)] bg-white flex items-center justify-center overflow-hidden px-2">
+                {classSignatureDataUrl ? (
+                  <img
+                    src={classSignatureDataUrl}
+                    alt="Class Teacher signature preview"
+                    className="max-h-14 max-w-full object-contain"
+                  />
+                ) : (
+                  <span className="text-[11px] text-slate-400">No signature uploaded</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => classSignatureInputRef.current?.click()}
+                  disabled={classSignatureBusy}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors"
+                >
+                  {classSignatureBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                  <span>{classSignatureDataUrl ? 'Change' : 'Upload Signature'}</span>
+                </button>
+                {classSignatureDataUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setClassSignatureDataUrl('')}
+                    className="inline-flex items-center gap-1 min-h-[34px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove</span>
+                  </button>
+                ) : null}
+                <input
+                  ref={classSignatureInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => void handleSelectClassSignature(e)}
                   className="hidden"
                 />
               </div>

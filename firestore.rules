@@ -106,7 +106,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'name', 'location', 'phone', 'motto', 'headTeacher',
           'adminEmail', 'linkedUid', 'logoDataUrl',
-          'headTeacherSignatureDataUrl', 'dateStampDataUrl',
+          'headTeacherSignatureDataUrl', 'classTeacherSignatureDataUrl', 'dateStampDataUrl',
           'academicYear', 'closingDate', 'nextTermDate', 'gradingScale',
           'createdAt', 'updatedAt'
         ])
@@ -119,6 +119,7 @@ service cloud.firestore {
         && isValidLinkedUid(data.linkedUid)
         && (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 60000))
         && (!('headTeacherSignatureDataUrl' in data) || (data.headTeacherSignatureDataUrl is string && data.headTeacherSignatureDataUrl.size() <= 60000))
+        && (!('classTeacherSignatureDataUrl' in data) || (data.classTeacherSignatureDataUrl is string && data.classTeacherSignatureDataUrl.size() <= 60000))
         && (!('dateStampDataUrl' in data) || (data.dateStampDataUrl is string && data.dateStampDataUrl.size() <= 60000))
         && (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 20))
         && (!('closingDate' in data) || (data.closingDate is string && data.closingDate.size() <= 40))
@@ -307,12 +308,12 @@ service cloud.firestore {
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'location', 'phone', 'motto', 'headTeacher',
             'adminEmail', 'linkedUid', 'logoDataUrl',
-            'headTeacherSignatureDataUrl', 'dateStampDataUrl',
+            'headTeacherSignatureDataUrl', 'classTeacherSignatureDataUrl', 'dateStampDataUrl',
             'academicYear', 'closingDate', 'nextTermDate', 'gradingScale', 'updatedAt'
           ]))
           || (isSchoolOwnerData(existing()) && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'location', 'phone', 'motto', 'headTeacher',
-            'logoDataUrl', 'headTeacherSignatureDataUrl', 'dateStampDataUrl',
+            'logoDataUrl', 'headTeacherSignatureDataUrl', 'classTeacherSignatureDataUrl', 'dateStampDataUrl',
             'academicYear', 'closingDate', 'nextTermDate', 'gradingScale', 'updatedAt'
           ]))
         );

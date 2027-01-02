@@ -462,7 +462,15 @@ export const ReportCardPreviewModal: React.FC<ReportCardPreviewModalProps> = ({
               </div>
             ) : null}
             <div>
-              <div className="border-b border-[var(--ink)] h-12" />
+              <div className="border-b border-[var(--ink)] h-12 flex items-end pb-0.5">
+                {school.classTeacherSignatureDataUrl ? (
+                  <img
+                    src={school.classTeacherSignatureDataUrl}
+                    alt="Class Teacher signature"
+                    className="max-h-11 max-w-[180px] object-contain object-left-bottom dark:bg-white/95 dark:rounded-sm dark:px-1 print:bg-transparent print:p-0"
+                  />
+                ) : null}
+              </div>
               <div className="mt-1.5 text-xs font-semibold text-[var(--ink)]">Class Teacher</div>
               <div className="paper-muted text-xs text-[var(--ink-muted)]">
                 Date: {new Date().toLocaleDateString()}
